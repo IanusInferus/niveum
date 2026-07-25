@@ -1,6 +1,7 @@
 ﻿2026.07.25
 Niveum.Relation, *:
 修复剩余的Yuki命名问题。
+清理代码结尾和未用变量。
 
 2026.07.14
 Niveum.Object:
