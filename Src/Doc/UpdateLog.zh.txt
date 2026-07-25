@@ -3,6 +3,8 @@ Niveum.Relation, *:
 修复剩余的Yuki命名问题。
 清理代码结尾和未用变量。
 恢复C# PostgreSQ支持，去除老版本对boolean和identity的特殊处理。
+*:
+增加git自动行尾转换。
 
 2026.07.14
 Niveum.Object:

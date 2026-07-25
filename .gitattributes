@@ -1,1 +1,10 @@
 * -text
+*.cs text eol=crlf
+*.tree text eol=crlf
+*.csproj text eol=crlf
+*.vbproj text eol=crlf
+*.sln text eol=crlf
+*.slnx text eol=crlf
+*.cmd eol=crlf
+*.bat eol=crlf
+*.sh eol=lf
