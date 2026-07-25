@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project>
   <PropertyGroup>
     <TargetFrameworks>net48;net8.0</TargetFrameworks>
     <LangVersion>11.0</LangVersion>
@@ -11,7 +11,10 @@
     <AssemblyName>DatabasePostgreSQL</AssemblyName>
     <IntermediateOutputPath>..\Obj\$(MSBuildProjectName)\$(Configuration)\</IntermediateOutputPath>
     <OutputPath>..\Bin\</OutputPath>
+    <BaseIntermediateOutputPath>..\Obj\$(MSBuildProjectName)</BaseIntermediateOutputPath>
   </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <Reference Include="Firefly.Lite">
       <HintPath>..\..\..\..\Bin\net48\Firefly.Lite.dll</HintPath>

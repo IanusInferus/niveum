@@ -1,0 +1,64 @@
+﻿<Project>
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>11.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Database</RootNamespace>
+    <AssemblyName>DatabaseSQLite</AssemblyName>
+    <IntermediateOutputPath>..\Obj\$(MSBuildProjectName)\$(Configuration)\</IntermediateOutputPath>
+    <OutputPath>..\Bin\</OutputPath>
+    <BaseIntermediateOutputPath>..\Obj\$(MSBuildProjectName)</BaseIntermediateOutputPath>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="Firefly.Lite">
+      <HintPath>..\..\..\..\Bin\net48\Firefly.Lite.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Data.Sqlite">
+      <HintPath>..\..\..\..\Libs\Microsoft.Data.Sqlite\net48\Microsoft.Data.Sqlite.dll</HintPath>
+    </Reference>
+    <Reference Include="SQLitePCLRaw.batteries_v2">
+      <HintPath>..\..\..\..\Libs\Microsoft.Data.Sqlite\net48\SQLitePCLRaw.batteries_v2.dll</HintPath>
+    </Reference>
+    <Reference Include="SQLitePCLRaw.provider.dynamic_cdecl">
+      <HintPath>..\..\..\..\Libs\Microsoft.Data.Sqlite\net48\SQLitePCLRaw.provider.dynamic_cdecl.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <Reference Include="Firefly.Lite">
+      <HintPath>..\..\..\..\Bin\netstandard2.0\Firefly.Lite.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Data.Sqlite">
+      <HintPath>..\..\..\..\Libs\Microsoft.Data.Sqlite\net8.0\Microsoft.Data.Sqlite.dll</HintPath>
+    </Reference>
+    <Reference Include="SQLitePCLRaw.batteries_v2">
+      <HintPath>..\..\..\..\Libs\Microsoft.Data.Sqlite\net8.0\SQLitePCLRaw.batteries_v2.dll</HintPath>
+    </Reference>
+    <Reference Include="SQLitePCLRaw.provider.e_sqlite3">
+      <HintPath>..\..\..\..\Libs\Microsoft.Data.Sqlite\net8.0\SQLitePCLRaw.provider.e_sqlite3.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+	<None Include="..\..\..\..\Libs\Microsoft.Data.Sqlite\$(TargetFramework)\runtimes\win-x64\native\e_sqlite3.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="Common.cs" />
+    <Compile Include="CountedDataAccessWrapper.cs" />
+    <Compile Include="DataAccessManager.cs" />
+    <Compile Include="Database.cs" />
+    <Compile Include="ITestService.cs" />
+    <Compile Include="LoadTest.cs" />
+    <Compile Include="CascadeLock.cs" />
+    <Compile Include="Sqlite\Provider.cs" />
+    <Compile Include="RetryWrapper.cs" />
+    <Compile Include="TransactionLock.cs" />
+    <Compile Include="Sqlite\SqliteDataAccess.cs" />
+    <Compile Include="Program.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="TestService.cs" />
+    <Compile Include="PerformanceTest.cs" />
+  </ItemGroup>
+</Project>

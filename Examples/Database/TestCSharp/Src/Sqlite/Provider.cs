@@ -1,0 +1,25 @@
+﻿using System;
+using Microsoft.Data.Sqlite;
+using Database.Database;
+
+namespace Database.Sqlite
+{
+    public class Provider : IDataAccessProvider
+    {
+        private SqliteDataAccessPool Inner = new SqliteDataAccessPool();
+
+        public Func<String, ITransactionLock, IDataAccess> GetConnectionFactory()
+        {
+            return Inner.Create;
+        }
+
+        public Func<Exception, Boolean> GetIsRetryable()
+        {
+            return ex =>
+            {
+                var x = ex as SqliteException;
+                return x != null && (x.SqliteErrorCode == 5 || x.SqliteErrorCode == 6);
+            };
+        }
+    }
+}

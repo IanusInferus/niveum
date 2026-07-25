@@ -31,6 +31,7 @@ using Niveum.RelationSchema.CSharpMemory;
 using Niveum.RelationSchema.CSharpSqlServer;
 using Niveum.RelationSchema.CSharpMySql;
 using Niveum.RelationSchema.CSharpPostgreSql;
+using Niveum.RelationSchema.CSharpSqlite;
 using Niveum.RelationSchema.CSharpKrustallos;
 using Niveum.RelationSchema.CSharpCounted;
 using Niveum.RelationSchema.CppPlain;
@@ -333,6 +334,19 @@ namespace Niveum.RelationSchemaManipulator
                         return -1;
                     }
                 }
+                else if (optNameLower == "t2cssqlite")
+                {
+                    var args = opt.Arguments;
+                    if (args.Length == 3)
+                    {
+                        RelationSchemaToCSharpSqliteCode(args[0], args[1], args[2], EnableNullableDeclaration);
+                    }
+                    else
+                    {
+                        DisplayInfo();
+                        return -1;
+                    }
+                }
                 else if (optNameLower == "t2cskrs")
                 {
                     var args = opt.Arguments;
@@ -448,6 +462,8 @@ namespace Niveum.RelationSchemaManipulator
             Console.WriteLine(@"/t2csmysql:<CsCodePath>,<EntityNamespaceName>,<ContextNamespaceName>");
             Console.WriteLine(@"生成C# PostgreSQL类型");
             Console.WriteLine(@"/t2cspgsql:<CsCodePath>,<EntityNamespaceName>,<ContextNamespaceName>");
+            Console.WriteLine(@"生成C# SQLite类型");
+            Console.WriteLine(@"/t2cssqlite:<CsCodePath>,<EntityNamespaceName>,<ContextNamespaceName>");
             Console.WriteLine(@"生成C# Krustallos类型");
             Console.WriteLine(@"/t2cskrs:<CsCodePath>,<EntityNamespaceName>,<ContextNamespaceName>");
             Console.WriteLine(@"生成C# 计时包装类型");
@@ -647,6 +663,23 @@ namespace Niveum.RelationSchemaManipulator
         {
             var RelationSchema = GetRelationSchema();
             var Compiled = RelationSchema.CompileToCSharpPostgreSql(EntityNamespaceName, ContextNamespaceName, EnableNullableDeclaration);
+            if (File.Exists(CsCodePath))
+            {
+                var Original = Txt.ReadFile(CsCodePath);
+                if (String.Equals(Compiled, Original, StringComparison.Ordinal))
+                {
+                    return;
+                }
+            }
+            var Dir = FileNameHandling.GetFileDirectory(CsCodePath);
+            if (Dir != "" && !Directory.Exists(Dir)) { Directory.CreateDirectory(Dir); }
+            Txt.WriteFile(CsCodePath, Compiled);
+        }
+
+        public static void RelationSchemaToCSharpSqliteCode(String CsCodePath, String EntityNamespaceName, String ContextNamespaceName, Boolean EnableNullableDeclaration)
+        {
+            var RelationSchema = GetRelationSchema();
+            var Compiled = RelationSchema.CompileToCSharpSqlite(EntityNamespaceName, ContextNamespaceName, EnableNullableDeclaration);
             if (File.Exists(CsCodePath))
             {
                 var Original = Txt.ReadFile(CsCodePath);

@@ -5,6 +5,7 @@ Niveum.Relation, *:
 恢复C# PostgreSQL支持，去除老版本对boolean和identity的特殊处理。
 修正下载脚本和DatabaseRegenerator动态加载逻辑。
 修正PostgreSQL数据库示例的依赖问题。
+增加C# Sqlite支持。
 *:
 增加git自动行尾转换。
 

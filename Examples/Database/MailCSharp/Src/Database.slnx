@@ -4,4 +4,5 @@
   <Project Path="DatabaseMSSQL.csproj" Id="9fdc9059-b327-48c4-b46c-a42e91284f3d" />
   <Project Path="DatabaseMySQL.csproj" Id="a5018df4-7814-4d70-b704-443ed3a46f02" />
   <Project Path="DatabasePostgreSQL.csproj" />
+  <Project Path="DatabaseSQLite.csproj" />
 </Solution>

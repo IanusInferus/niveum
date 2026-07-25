@@ -105,6 +105,8 @@ NiveumRelation语言，是内嵌于NiveumTree语言的类型定义语言，主�
 | Krustallos | √ | ×    | 无需  |
 | SQL Server | √ | ×    | 无需  |
 | MySQL      | √ | ×    | 无需  |
+| PostgreSQL | √ | ×    | 无需  |
+| Sqlite     | √ | ×    | 无需  |
 
 ## 词法分析
 

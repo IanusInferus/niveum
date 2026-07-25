@@ -15,6 +15,7 @@ __pycache__
 /Database/MailCSharp/Src/Memory/MemoryDataAccess.cs
 /Database/MailCSharp/Src/MySql/MySqlDataAccess.cs
 /Database/MailCSharp/Src/PostgreSql/PostgreSqlDataAccess.cs
+/Database/MailCSharp/Src/Sqlite/SqliteDataAccess.cs
 /Database/MailCSharp/Src/SqlServer/SqlServerDataAccess.cs
 /Database/MailCSharpLinqToEntities/Src/DatabaseEntities.cs
 /Database/TestCPP/Src/Database.h
@@ -26,6 +27,7 @@ __pycache__
 /Database/TestCSharp/Src/Krustallos/KrustallosDataAccess.cs
 /Database/TestCSharp/Src/MySql/MySqlDataAccess.cs
 /Database/TestCSharp/Src/PostgreSql/PostgreSqlDataAccess.cs
+/Database/TestCSharp/Src/Sqlite/SqliteDataAccess.cs
 /Database/TestCSharp/Src/SqlServer/SqlServerDataAccess.cs
 /Database/XHTML
 /Expression/C/Src/Calculation.bin
