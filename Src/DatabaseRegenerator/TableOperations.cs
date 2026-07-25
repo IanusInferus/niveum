@@ -120,48 +120,23 @@ namespace Niveum.DatabaseRegenerator
                             }
                             if (TypeName.Equals("Boolean", StringComparison.OrdinalIgnoreCase))
                             {
-                                if (Type == DatabaseType.PostgreSQL)
+                                var p = cmd.Add(String.Format("@{0}", f.Name), DbType.Boolean);
+                                if (IsOptional)
                                 {
-                                    Object Value;
-                                    if (IsOptional)
+                                    if (cv.Optional == null)
                                     {
-                                        if (cv.Optional == null)
-                                        {
-                                            Value = DBNull.Value;
-                                        }
-                                        else
-                                        {
-                                            if (!cv.Optional.Value.OnBooleanValue) { throw new InvalidOperationException(String.Format("InvalidValue: {0}[{2}].{1}", CollectionName, f.Name, RowIndex)); }
-                                            Value = cv.Optional.Value.BooleanValue;
-                                        }
+                                        p.Value = DBNull.Value;
                                     }
                                     else
                                     {
-                                        if (!cv.Primitive.OnBooleanValue) { throw new InvalidOperationException(String.Format("InvalidValue: {0}[{2}].{1}", CollectionName, f.Name, RowIndex)); }
-                                        Value = cv.Primitive.BooleanValue;
+                                        if (!cv.Optional.Value.OnBooleanValue) { throw new InvalidOperationException(String.Format("InvalidValue: {0}[{2}].{1}", CollectionName, f.Name, RowIndex)); }
+                                        p.Value = cv.Optional.Value.BooleanValue;
                                     }
-                                    cmd.AddPostgreSqlBoolean(String.Format("@{0}", f.Name), Value);
                                 }
                                 else
                                 {
-                                    var p = cmd.Add(String.Format("@{0}", f.Name), DbType.Boolean);
-                                    if (IsOptional)
-                                    {
-                                        if (cv.Optional == null)
-                                        {
-                                            p.Value = DBNull.Value;
-                                        }
-                                        else
-                                        {
-                                            if (!cv.Optional.Value.OnBooleanValue) { throw new InvalidOperationException(String.Format("InvalidValue: {0}[{2}].{1}", CollectionName, f.Name, RowIndex)); }
-                                            p.Value = cv.Optional.Value.BooleanValue;
-                                        }
-                                    }
-                                    else
-                                    {
-                                        if (!cv.Primitive.OnBooleanValue) { throw new InvalidOperationException(String.Format("InvalidValue: {0}[{2}].{1}", CollectionName, f.Name, RowIndex)); }
-                                        p.Value = cv.Primitive.BooleanValue;
-                                    }
+                                    if (!cv.Primitive.OnBooleanValue) { throw new InvalidOperationException(String.Format("InvalidValue: {0}[{2}].{1}", CollectionName, f.Name, RowIndex)); }
+                                    p.Value = cv.Primitive.BooleanValue;
                                 }
                             }
                             else if (TypeName.Equals("String", StringComparison.OrdinalIgnoreCase))
@@ -296,7 +271,7 @@ namespace Niveum.DatabaseRegenerator
                     {
                         var cmd = c.CreateCommand();
                         cmd.Transaction = b;
-                        cmd.CommandText = String.Format(@"SELECT setval(pg_get_serial_sequence('{0}', '{1}'), IFNULL(MAX({3}) + 1, 1)) FROM {2};", CollectionName.ToLowerInvariant(), ic.ToLowerInvariant(), Escape(CollectionName), Escape(ic));
+                        cmd.CommandText = String.Format(@"SELECT setval(pg_get_serial_sequence('{0}', '{1}'), COALESCE(MAX({3}), 1), MAX({3}) IS NOT NULL) FROM {2};", CollectionName.ToLowerInvariant(), ic.ToLowerInvariant(), Escape(CollectionName), Escape(ic));
                         cmd.CommandType = CommandType.Text;
                         cmd.ExecuteNonQuery();
                     }
@@ -546,28 +521,6 @@ namespace Niveum.DatabaseRegenerator
             p.ParameterName = parameterName;
             p.DbType = dbType;
             cmd.Parameters.Add(p);
-            return p;
-        }
-
-        private static IDataParameter AddPostgreSqlBoolean(this IDbCommand cmd, String parameterName, Object Value)
-        {
-            var a = System.Reflection.Assembly.GetAssembly(cmd.GetType());
-            var tp = a.GetType("Npgsql.NpgsqlParameter");
-            var tppt = tp.GetProperty("NpgsqlDbType");
-            var tt = a.GetType("NpgsqlTypes.NpgsqlDbType");
-            var dbType = System.Enum.Parse(tt, "Bit");
-
-            var p = cmd.CreateParameter();
-            p.ParameterName = parameterName;
-            tppt.SetValue(p, dbType, null);
-            cmd.Parameters.Add(p);
-
-            if (Value.GetType() == typeof(Boolean))
-            {
-                var tbs = a.GetType("NpgsqlTypes.BitString");
-                p.Value = Activator.CreateInstance(tbs, new Object[] { Value });
-            }
-
             return p;
         }
 

@@ -1,5 +1,6 @@
-<Solution>
+﻿<Solution>
   <Project Path="DatabaseKrustallos.csproj" />
   <Project Path="DatabaseMSSQL.csproj" />
   <Project Path="DatabaseMySQL.csproj" />
+  <Project Path="DatabasePostgreSQL.csproj" />
 </Solution>
