@@ -21,9 +21,8 @@ exit /b %EXIT_CODE%
 @PATH ..\..\Bin\net8.0;%PATH%
 
 @if not exist ..\..\Bin\net8.0\Microsoft.Data.Sqlite.dll (
-  @echo Niveum\Bin\net8.0ÖÐ²»´æÔÚMicrosoft.Data.Sqlite.dll¡£
-  @pause
-  @exit
+  @echo No Bin\net8.0\Microsoft.Data.Sqlite.dll. Run Src\DownloadDatabasePackages.cmd and copy files in Libs\Microsoft.Data.Sqlite\net8.0 to Bin\net8.0. Copy temp.exe.config to DatabaseRegenerator.exe.config.
+  @exit /b 1
 )
 
 DatabaseRegenerator.exe /loadtyperef:CommonSchema /loadtype:MailSchema /connect:"Data Source=MailCSharp\Bin\Mail.sqlite" /database:Mail /regensqlite:MailData

@@ -45,16 +45,21 @@ for %%I in (%PACKAGES%) do (
             if exist ..\temp del /S /Q ..\temp\*
 
             if "!TFM!"=="net48" (
-                dotnet new classlib -f netstandard2.0
-                powershell -Command "(Get-Content temp.csproj) -replace 'netstandard2.0','net48' | Set-Content temp.csproj"
+                dotnet new console -f net8.0
+                powershell -Command "(Get-Content temp.csproj) -replace 'net8.0','net48' | Set-Content temp.csproj"
+                powershell -Command "(Get-Content temp.csproj) -replace '<ImplicitUsings>enable</ImplicitUsings>','<ImplicitUsings>disable</ImplicitUsings>' | Set-Content temp.csproj"
+                powershell -Command "(Get-Content temp.csproj) -replace '<Nullable>enable</Nullable>','<Nullable>disable</Nullable>' | Set-Content temp.csproj"
+                powershell -Command "Write-Output 'class Temp { public static void Main() {} }' > Program.cs"
             ) else (
-                dotnet new classlib -f !TFM!
+                dotnet new console -f !TFM!
             )
             dotnet add package !PKG_NAME! --version !PKG_VER!
             dotnet publish -c Release -o "!DEST_DIR!"
             echo !PKG_VER! > "!DEST_DIR!\version.txt"
 
-            if exist "!DEST_DIR!\temp.*" del "!DEST_DIR!\temp.*"
+            if exist "!DEST_DIR!\temp.exe" del "!DEST_DIR!\temp.exe"
+            if exist "!DEST_DIR!\temp.dll" del "!DEST_DIR!\temp.dll"
+            if exist "!DEST_DIR!\temp.pdb" del "!DEST_DIR!\temp.pdb"
         )
     )
 )

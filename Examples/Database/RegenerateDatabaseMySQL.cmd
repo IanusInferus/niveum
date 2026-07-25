@@ -21,9 +21,8 @@ exit /b %EXIT_CODE%
 @PATH ..\..\Bin\net48;%PATH%
 
 @if not exist ..\..\Bin\net48\MySql.Data.dll (
-  @echo Niveum\Bin\net48中不存在MySql.Data.dll。
-  @pause
-  @exit
+  @echo No Bin\net48\MySql.Data.dll. Run Src\DownloadDatabasePackages.cmd and copy files in Libs\MySql.Data\net48 to Bin\net48. Copy temp.exe.config to DatabaseRegenerator.exe.config.
+  @exit /b 1
 )
 
 @echo 请输入密码：

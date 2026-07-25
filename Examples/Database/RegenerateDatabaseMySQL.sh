@@ -1,6 +1,6 @@
 if [ ! -f ../../Bin/net48/MySql.Data.dll ];
 then
-  echo MySql.Data.dll does not exist in Niveum/Bin/net48.
+  echo No Bin/net48/MySql.Data.dll. Run Src\DownloadDatabasePackages.cmd and copy files in Libs/MySql.Data/net48 to Bin/net48. Copy temp.exe.config to DatabaseRegenerator.exe.config.
   exit
 fi
 

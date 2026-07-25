@@ -8,26 +8,33 @@
 //
 //==========================================================================
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text.RegularExpressions;
-using System.IO;
-using System.Reflection;
-using System.Data;
 using Firefly;
 using Firefly.Streaming;
 using Firefly.Texting;
 using Firefly.Texting.TreeFormat;
-using Syntax = Firefly.Texting.TreeFormat.Syntax;
 using Firefly.Texting.TreeFormat.Semantics;
 using Niveum.RelationSchema;
+using Niveum.RelationSchema.MySql;
+using Niveum.RelationSchema.PostgreSql;
 using Niveum.RelationSchema.Sqlite;
 using Niveum.RelationSchema.TSql;
-using Niveum.RelationSchema.PostgreSql;
-using Niveum.RelationSchema.MySql;
-using Niveum.RelationValue;
 using Niveum.RelationSchemaDiff;
+using Niveum.RelationValue;
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using Syntax = Firefly.Texting.TreeFormat.Syntax;
+using System.Runtime.InteropServices;
+
+
+#if NETCOREAPP
+using System.Runtime.Loader;
+#endif
 
 namespace Niveum.DatabaseRegenerator
 {
@@ -55,40 +62,6 @@ namespace Niveum.DatabaseRegenerator
 
         public static int MainInner()
         {
-#if NETCOREAPP
-            // Modern .NET (8.0+) Dependency Resolver Hook
-            var DllDirectory = FileNameHandling.GetFileDirectory(Assembly.GetEntryAssembly().Location);
-            System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += (context, AssemblyName) =>
-            {
-                String DependencyPath = System.IO.Path.Combine(DllDirectory, $"{AssemblyName.Name}.dll");
-                if (System.IO.File.Exists(DependencyPath))
-                {
-                    return context.LoadFromAssemblyPath(DependencyPath);
-                }
-                return null;
-            };
-
-            System.Runtime.Loader.AssemblyLoadContext.Default.ResolvingUnmanagedDll += (assembly, unmanagedDllName) =>
-            {
-                String rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
-                String RuntimeSubDir = System.IO.Path.Combine(DllDirectory, "runtimes", rid, "native");
-                var handle = IntPtr.Zero;
-
-                String FlatPath = System.IO.Path.Combine(DllDirectory, unmanagedDllName);
-                if (System.Runtime.InteropServices.NativeLibrary.TryLoad(FlatPath, out handle))
-                {
-                    return handle;
-                }
-                String RuntimeSubPath = System.IO.Path.Combine(RuntimeSubDir, unmanagedDllName);
-                if (System.Runtime.InteropServices.NativeLibrary.TryLoad(RuntimeSubPath, out handle))
-                {
-                    return handle;
-                }
-
-                return IntPtr.Zero;
-            };
-#endif
-
             var CmdLine = CommandLine.GetCmdLine();
             var argv = CmdLine.Arguments;
 
@@ -1229,17 +1202,99 @@ namespace Niveum.DatabaseRegenerator
             }
         }
 
+#if NETCOREAPP
+        private class DatabaseAssemblyLoadContext : AssemblyLoadContext
+        {
+            private readonly string mainAssemblyPath;
+            private readonly AssemblyDependencyResolver resolver;
+
+            public DatabaseAssemblyLoadContext(string mainAssemblyPath)
+                : base(nameof(DatabaseAssemblyLoadContext), isCollectible: false)
+            {
+                this.mainAssemblyPath = mainAssemblyPath;
+                resolver = new AssemblyDependencyResolver(mainAssemblyPath);
+            }
+
+            public Assembly LoadMainAssembly()
+            {
+                return LoadFromAssemblyPath(mainAssemblyPath);
+            }
+
+            protected override Assembly Load(AssemblyName assemblyName)
+            {
+                var path = resolver.ResolveAssemblyToPath(assemblyName);
+                if (path != null)
+                {
+                    return LoadFromAssemblyPath(path);
+                }
+                return null;
+            }
+
+            protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
+            {
+                var path = resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
+                if (path != null)
+                {
+                    return LoadUnmanagedDllFromPath(path);
+                }
+
+                var DllDirectory = FileNameHandling.GetFileDirectory(Assembly.GetEntryAssembly().Location);
+                String rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+                String RuntimeSubDir = System.IO.Path.Combine(DllDirectory, "runtimes", rid, "native");
+                String RuntimeSubPath = System.IO.Path.Combine(RuntimeSubDir, GetPlatformLibraryName(unmanagedDllName));
+                if (File.Exists(RuntimeSubPath))
+                {
+                    return LoadUnmanagedDllFromPath(RuntimeSubPath);
+                }
+
+                return IntPtr.Zero;
+            }
+
+            private static string GetPlatformLibraryName(string libraryName)
+            {
+                if (Path.HasExtension(libraryName))
+                {
+                    return libraryName;
+                }
+
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                {
+                    return libraryName + ".dll";
+                }
+
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                {
+                    return "lib" + libraryName + ".dylib";
+                }
+
+                // Linux and other Unix-like systems.
+                return "lib" + libraryName + ".so";
+            }
+        }
+#endif
+
+        private static Assembly LoadDatabaseAssembly(String AssemblyPath)
+        {
+#if NETCOREAPP
+            var alc = new DatabaseAssemblyLoadContext(AssemblyPath);
+            var asm = alc.LoadMainAssembly();
+#else
+            var asm = Assembly.Load(AssemblyName.GetAssemblyName(AssemblyPath));
+#endif
+            return asm;
+        }
+
         private static Func<String, IDbConnection> GetConnectionFactorySqlite()
         {
             var Path = FileNameHandling.GetPath(FileNameHandling.GetFileDirectory(Assembly.GetEntryAssembly().Location), "Microsoft.Data.Sqlite.dll");
-            var asm = Assembly.Load(AssemblyName.GetAssemblyName(Path));
+            var asm = LoadDatabaseAssembly(Path);
             var t = asm.GetType("Microsoft.Data.Sqlite.SqliteConnection");
             return ConnectionString => (IDbConnection)Activator.CreateInstance(t, ConnectionString);
         }
         private static Func<String, IDbConnection> GetConnectionFactorySqlServer()
         {
             var Path = FileNameHandling.GetPath(FileNameHandling.GetFileDirectory(Assembly.GetEntryAssembly().Location), "System.Data.SqlClient.dll");
-            var asm = Assembly.Load(AssemblyName.GetAssemblyName(Path));
+            var asm = LoadDatabaseAssembly(Path);
             var t = asm.GetType("System.Data.SqlClient.SqlConnection");
             return ConnectionString => (IDbConnection)Activator.CreateInstance(t, ConnectionString);
             // return ConnectionString => new System.Data.SqlClient.SqlConnection(ConnectionString);
@@ -1247,14 +1302,14 @@ namespace Niveum.DatabaseRegenerator
         private static Func<String, IDbConnection> GetConnectionFactoryPostgreSQL()
         {
             var Path = FileNameHandling.GetPath(FileNameHandling.GetFileDirectory(Assembly.GetEntryAssembly().Location), "Npgsql.dll");
-            var asm = Assembly.Load(AssemblyName.GetAssemblyName(Path));
+            var asm = LoadDatabaseAssembly(Path);
             var t = asm.GetType("Npgsql.NpgsqlConnection");
             return ConnectionString => (IDbConnection)Activator.CreateInstance(t, ConnectionString);
         }
         private static Func<String, IDbConnection> GetConnectionFactoryMySQL()
         {
             var Path = FileNameHandling.GetPath(FileNameHandling.GetFileDirectory(Assembly.GetEntryAssembly().Location), "MySql.Data.dll");
-            var asm = Assembly.Load(AssemblyName.GetAssemblyName(Path));
+            var asm = LoadDatabaseAssembly(Path);
             var t = asm.GetType("MySql.Data.MySqlClient.MySqlConnection");
             return ConnectionString => (IDbConnection)Activator.CreateInstance(t, ConnectionString);
         }
