@@ -1,7 +1,7 @@
 <Solution>
-  <Project Path="DatabaseKrustallos.csproj" />
-  <Project Path="DatabaseMemory.csproj" />
-  <Project Path="DatabaseMSSQL.csproj" />
-  <Project Path="DatabaseMySQL.csproj" />
+  <Project Path="DatabaseKrustallos.csproj" Id="acb55e49-58f8-4a5c-8955-ae44ad2757d1" />
+  <Project Path="DatabaseMemory.csproj" Id="6a8beecc-8a3b-479a-8bd7-af9ed10d8a6a" />
+  <Project Path="DatabaseMSSQL.csproj" Id="9fdc9059-b327-48c4-b46c-a42e91284f3d" />
+  <Project Path="DatabaseMySQL.csproj" Id="a5018df4-7814-4d70-b704-443ed3a46f02" />
   <Project Path="DatabasePostgreSQL.csproj" />
 </Solution>

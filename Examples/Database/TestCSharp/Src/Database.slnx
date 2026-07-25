@@ -1,6 +1,6 @@
-﻿<Solution>
-  <Project Path="DatabaseKrustallos.csproj" />
-  <Project Path="DatabaseMSSQL.csproj" />
-  <Project Path="DatabaseMySQL.csproj" />
+<Solution>
+  <Project Path="DatabaseKrustallos.csproj" Id="6458cfce-004e-429c-b356-a739c9b441bf" />
+  <Project Path="DatabaseMSSQL.csproj" Id="1454125c-55c4-402f-98a4-9d3e338b040d" />
+  <Project Path="DatabaseMySQL.csproj" Id="0a065f81-f62f-4f6d-8f99-3e9bbe19d857" />
   <Project Path="DatabasePostgreSQL.csproj" />
 </Solution>

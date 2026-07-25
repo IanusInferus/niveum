@@ -19,7 +19,9 @@
     <Reference Include="Npgsql">
       <HintPath>..\..\..\..\Libs\Npgsql\net48\Npgsql.dll</HintPath>
     </Reference>
-    <None Include="..\..\..\..\Libs\Npgsql\net48\*.dll" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+	<Reference Include="System.Text.Json">
+		<HintPath>..\..\..\..\Libs\Npgsql\net48\System.Text.Json.dll</HintPath>
+	</Reference>
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
     <Reference Include="Firefly.Lite">
@@ -31,7 +33,6 @@
     <Reference Include="System.Diagnostics.DiagnosticSource">
       <HintPath>..\..\..\..\Libs\Npgsql\net8.0\System.Diagnostics.DiagnosticSource.dll</HintPath>
     </Reference>
-    <None Include="..\..\..\..\Libs\Npgsql\net8.0\*.dll" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Common.cs" />
