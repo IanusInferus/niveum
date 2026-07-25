@@ -1,9 +1,9 @@
 ﻿//==========================================================================
 //
 //  File:        TableOperations.cs
-//  Location:    Yuki.DatabaseRegenerator <Visual C#>
+//  Location:    Niveum.DatabaseRegenerator <Visual C#>
 //  Description: 数据表操作
-//  Version:     2022.12.23.
+//  Version:     2026.07.25.
 //  Copyright(C) F.R.C.
 //
 //==========================================================================
@@ -16,7 +16,7 @@ using Firefly;
 using Niveum.RelationSchema;
 using Niveum.RelationValue;
 
-namespace Yuki.DatabaseRegenerator
+namespace Niveum.DatabaseRegenerator
 {
     public enum DatabaseType
     {

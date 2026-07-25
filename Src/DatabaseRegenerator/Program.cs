@@ -1,9 +1,9 @@
 ﻿//==========================================================================
 //
 //  File:        Program.cs
-//  Location:    Yuki.DatabaseRegenerator <Visual C#>
+//  Location:    Niveum.DatabaseRegenerator <Visual C#>
 //  Description: 数据库重建工具
-//  Version:     2026.06.08.
+//  Version:     2026.07.25.
 //  Copyright(C) F.R.C.
 //
 //==========================================================================
@@ -29,7 +29,7 @@ using Niveum.RelationSchema.MySql;
 using Niveum.RelationValue;
 using Niveum.RelationSchemaDiff;
 
-namespace Yuki.DatabaseRegenerator
+namespace Niveum.DatabaseRegenerator
 {
     public sealed class Program
     {
@@ -383,7 +383,7 @@ namespace Yuki.DatabaseRegenerator
         public static void DisplayInfo()
         {
             Console.WriteLine(@"数据库重建工具");
-            Console.WriteLine(@"Yuki.DatabaseRegenerator，按BSD许可证分发");
+            Console.WriteLine(@"Niveum.DatabaseRegenerator，按BSD许可证分发");
             Console.WriteLine(@"F.R.C.");
             Console.WriteLine(@"");
             Console.WriteLine(@"本工具用于重建数据库，并导入数据。");

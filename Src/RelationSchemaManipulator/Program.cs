@@ -1,9 +1,9 @@
 ﻿//==========================================================================
 //
 //  File:        Program.cs
-//  Location:    Yuki.RelationSchemaManipulator <Visual C#>
+//  Location:    Niveum.RelationSchemaManipulator <Visual C#>
 //  Description: 关系类型结构处理工具
-//  Version:     2026.06.07.
+//  Version:     2026.07.25.
 //  Copyright(C) F.R.C.
 //
 //==========================================================================
@@ -36,7 +36,7 @@ using Niveum.RelationSchema.CppPlain;
 using Niveum.RelationSchema.CppMemory;
 using Niveum.RelationSchema.Xhtml;
 
-namespace Yuki.RelationSchemaManipulator
+namespace Niveum.RelationSchemaManipulator
 {
     public static class Program
     {
@@ -395,7 +395,7 @@ namespace Yuki.RelationSchemaManipulator
         public static void DisplayInfo()
         {
             Console.WriteLine(@"关系类型结构处理工具");
-            Console.WriteLine(@"Yuki.RelationSchemaManipulator，按BSD许可证分发");
+            Console.WriteLine(@"Niveum.RelationSchemaManipulator，按BSD许可证分发");
             Console.WriteLine(@"F.R.C.");
             Console.WriteLine(@"");
             Console.WriteLine(@"本工具用于从关系类型结构生成代码。");

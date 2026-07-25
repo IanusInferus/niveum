@@ -9,7 +9,7 @@
     <Product>Niveum.DatabaseRegenerator</Product>
     <Copyright>Copyright(C) F.R.C., under BSD license</Copyright>
     <AssemblyName>DatabaseRegenerator</AssemblyName>
-    <AssemblyVersion>2026.06.08.0</AssemblyVersion>
+    <AssemblyVersion>2026.07.25.0</AssemblyVersion>
     <BaseIntermediateOutputPath>..\..\Obj\$(MSBuildProjectName)</BaseIntermediateOutputPath>
     <OutputType>Exe</OutputType>
     <OutputPath>..\..\Bin\</OutputPath>

@@ -1,9 +1,9 @@
 ﻿//==========================================================================
 //
 //  File:        RelationSchemaDiffGenerator.cs
-//  Location:    Yuki.Core <Visual C#>
+//  Location:    Niveum.Relation <Visual C#>
 //  Description: 关系类型结构差异生成器
-//  Version:     2026.06.06.
+//  Version:     2026.07.25.
 //  Copyright(C) F.R.C.
 //
 //==========================================================================
