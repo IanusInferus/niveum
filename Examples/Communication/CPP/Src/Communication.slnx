@@ -2,6 +2,6 @@
   <Configurations>
     <Platform Name="x64" />
   </Configurations>
-  <Project Path="Client/Client.vcxproj" />
-  <Project Path="Server/Server.vcxproj" />
+  <Project Path="Client/Client.vcxproj" Id="8b4159bb-f45b-407f-9cc5-52a4046ed57a" />
+  <Project Path="Server/Server.vcxproj" Id="5f347b4a-8e1f-4ace-b677-dafb586bdeac" />
 </Solution>

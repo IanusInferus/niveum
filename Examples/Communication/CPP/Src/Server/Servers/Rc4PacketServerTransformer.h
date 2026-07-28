@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace Server
@@ -13,20 +14,25 @@ namespace Server
     class Rc4PacketServerTransformer : public IBinaryTransformer
     {
     private:
-        bool WillUseEncryption;
-        bool UseEncryption;
-        std::shared_ptr<Algorithms::RC4> ServerStream;
+        std::mutex LockeeClient;
         std::shared_ptr<Algorithms::RC4> ClientStream;
+        bool ClientUseEncryption;
+
+        std::mutex LockeeServer;
+        std::shared_ptr<Algorithms::RC4> ServerStream;
+        bool ServerUseEncryption;
 
     public:
         Rc4PacketServerTransformer()
-            : WillUseEncryption(false), UseEncryption(false)
+            : ClientUseEncryption(false), ServerUseEncryption(false)
         {
         }
 
         void SetSecureContext(std::shared_ptr<SecureContext> SecureContext)
         {
-            WillUseEncryption = true;
+            std::unique_lock<std::mutex> LockClient(LockeeClient);
+            std::unique_lock<std::mutex> LockServer(LockeeServer);
+            ClientUseEncryption = true;
             ServerStream = std::make_shared<Algorithms::RC4>(SecureContext->ServerToken);
             ClientStream = std::make_shared<Algorithms::RC4>(SecureContext->ClientToken);
             ServerStream->Skip(1536);
@@ -35,7 +41,8 @@ namespace Server
 
         void Transform(std::vector<std::uint8_t> &Buffer, int Start, int Count)
         {
-            if (!UseEncryption) { return; }
+            std::unique_lock<std::mutex> Lock(LockeeServer);
+            if (!ServerUseEncryption) { return; }
 
             auto s = ServerStream;
             for (int k = 0; k < Count; k += 1)
@@ -47,7 +54,8 @@ namespace Server
 
         void Inverse(std::vector<std::uint8_t> &Buffer, int Start, int Count)
         {
-            if (!WillUseEncryption) { return; }
+            std::unique_lock<std::mutex> LockClient(LockeeClient);
+            if (!ClientUseEncryption) { return; }
 
             auto s = ClientStream;
             for (int k = 0; k < Count; k += 1)
@@ -55,7 +63,9 @@ namespace Server
                 auto Index = Start + k;
                 Buffer[Index] = Buffer[Index] ^ s->NextByte();
             }
-            if (!UseEncryption) { UseEncryption = true; }
+
+            std::unique_lock<std::mutex> LockServer(LockeeServer);
+            if (!ServerUseEncryption) { ServerUseEncryption = true; }
         }
     };
 }

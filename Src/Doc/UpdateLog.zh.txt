@@ -1,4 +1,8 @@
-﻿2026.07.25
+﻿2026.07.28
+Examples:
+修正C#/C++通讯示例Rc4PacketClientTransformer和Rc4PacketServerTransformer的多线程数据访问问题。
+
+2026.07.25
 Niveum.Relation, *:
 修复剩余的Yuki命名问题。
 清理代码结尾和未用变量。
