@@ -23,7 +23,7 @@ namespace Krustallos
             this.PartitionIndex = PartitionIndex;
         }
 
-        public T GetVersionContent(Version v)
+        public Optional<KeyValuePair<Version, T>> TryGetVersion(Version v)
         {
             ImmutableSortedDictionary<Version, T> Versions;
             lock (Lockee)
@@ -32,23 +32,36 @@ namespace Krustallos
             }
             foreach (var Pair in Versions.RangeReversed(Optional<Version>.Empty, v))
             {
-                return Pair.Value;
+                return Pair;
             }
-            return Allocator();
+            return Optional<KeyValuePair<Version, T>>.Empty;
+        }
+        public Optional<KeyValuePair<Version, T>> TryGetVersion(Version v, ImmutableSortedDictionary<Version, Unit> Excepts)
+        {
+            ImmutableSortedDictionary<Version, T> Versions;
+            lock (Lockee)
+            {
+                Versions = this.Versions;
+            }
+            foreach (var Pair in Versions.RangeReversed(Optional<Version>.Empty, v))
+            {
+                if (Excepts.ContainsKey(Pair.Key))
+                {
+                    continue;
+                }
+                return Pair;
+            }
+            return Optional<KeyValuePair<Version, T>>.Empty;
+        }
+        public T GetVersionContent(Version v)
+        {
+            var Entry = TryGetVersion(v);
+            return Entry.OnSome ? Entry.Value.Value : Allocator();
         }
         public T GetVersionContent(Version v, ImmutableSortedDictionary<Version, Unit> Excepts)
         {
-            ImmutableSortedDictionary<Version, T> Versions;
-            lock (Lockee)
-            {
-                Versions = this.Versions;
-            }
-            foreach (var Pair in Versions.RangeReversed(Optional<Version>.Empty, v))
-            {
-                if (Excepts.ContainsKey(Pair.Key)) { continue; }
-                return Pair.Value;
-            }
-            return Allocator();
+            var Entry = TryGetVersion(v, Excepts);
+            return Entry.OnSome ? Entry.Value.Value : Allocator();
         }
 
         public Optional<KeyValuePair<Version, T>> TryGetLastVersion()
@@ -60,7 +73,7 @@ namespace Krustallos
             }
             return Versions.TryGetMaxPair();
         }
-        public Optional<KeyValuePair<Version, T>> TryGetLastVersion(ImmutableSortedDictionary<Version, int> Excepts)
+        public Optional<KeyValuePair<Version, T>> TryGetLastVersion(ImmutableSortedDictionary<Version, Unit> Excepts)
         {
             ImmutableSortedDictionary<Version, T> Versions;
             lock (Lockee)
@@ -69,41 +82,23 @@ namespace Krustallos
             }
             foreach (var Pair in Versions.RangeReversed(Optional<Version>.Empty, Optional<Version>.Empty))
             {
-                if (Excepts.ContainsKey(Pair.Key)) { continue; }
+                if (Excepts.ContainsKey(Pair.Key))
+                {
+                    continue;
+                }
                 return Pair;
             }
             return Optional<KeyValuePair<Version, T>>.Empty;
         }
         public T GetLastVersionContent()
         {
-            ImmutableSortedDictionary<Version, T> Versions;
-            lock (Lockee)
-            {
-                Versions = this.Versions;
-            }
-            var oPair = Versions.TryGetMaxPair();
-            if (oPair.OnSome)
-            {
-                return oPair.Value.Value;
-            }
-            else
-            {
-                return Allocator();
-            }
+            var Entry = TryGetLastVersion();
+            return Entry.OnSome ? Entry.Value.Value : Allocator();
         }
         public T GetLastVersionContent(ImmutableSortedDictionary<Version, Unit> Excepts)
         {
-            ImmutableSortedDictionary<Version, T> Versions;
-            lock (Lockee)
-            {
-                Versions = this.Versions;
-            }
-            foreach (var Pair in Versions.RangeReversed(Optional<Version>.Empty, Optional<Version>.Empty))
-            {
-                if (Excepts.ContainsKey(Pair.Key)) { continue; }
-                return Pair.Value;
-            }
-            return Allocator();
+            var Entry = TryGetLastVersion(Excepts);
+            return Entry.OnSome ? Entry.Value.Value : Allocator();
         }
 
         public void PutVersion(Version v, T Content)

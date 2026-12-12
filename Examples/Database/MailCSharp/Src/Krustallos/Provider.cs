@@ -1,24 +1,31 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.IO;
 using System.Data;
-using Firefly;
 using Firefly.Streaming;
 using Krustallos;
 using Database.Database;
-using Server;
 using Version = Krustallos.Version;
 
 namespace Database.Krustallos
 {
     public class Provider : IDataAccessProvider
     {
-        private KrustallosFileDataAccessPool Inner = new KrustallosFileDataAccessPool();
+        private KrustallosFileDataAccessPool Inner;
+
+        public event Action<Exception> FatalError;
+        public event Action<String> Warning;
+
+        public Provider()
+        {
+            Inner = new KrustallosFileDataAccessPool();
+            Inner.FatalError += Error => FatalError?.Invoke(Error);
+            Inner.Warning += Message => Warning?.Invoke(Message);
+        }
 
         public Func<String, ITransactionLock, IDataAccess> GetConnectionFactory()
         {
-            return (ConnectionString, TransactionLock) => Inner.Create(ConnectionString, System.Data.IsolationLevel.Snapshot, t => TransactionLock, 16);
+            return (ConnectionString, TransactionLock) => Inner.Create(ConnectionString, IsolationLevel.Snapshot, t => TransactionLock, 16);
         }
 
         public Func<Exception, Boolean> GetIsRetryable()
@@ -30,188 +37,132 @@ namespace Database.Krustallos
         {
             if (Inner != null)
             {
-                Inner.SaveAll();
+                Inner.Dispose();
                 Inner = null;
             }
         }
     }
 
-    public class KrustallosFileDataAccessPool
+    public class KrustallosFileDataAccessPool : IDisposable
     {
-        private static UInt64 HashValue;
-        static KrustallosFileDataAccessPool()
-        {
-            HashValue = (new KrustallosDataAccessPool()).Hash;
-        }
+        public event Action<Exception> FatalError;
+        public event Action<String> Warning;
 
-        public UInt64 Hash
+        private sealed class InstanceInfo
         {
-            get
+            public KrustallosData Data { get; }
+            public StorageManager Storage { get; }
+
+            public InstanceInfo(String ConnectionString, IsolationLevel IsolationLevel, int NumPartition, Action<Exception> FatalError, Action<String> Warning)
             {
-                return HashValue;
-            }
-        }
-
-        public int GetBackupInterval(String ConnectionString)
-        {
-            var Fragments = ConnectionString.Split(';');
-            foreach (var Fragment in Fragments)
-            {
-                var Pairs = Fragment.Split('=');
-                if (Pairs.Length >= 2)
-                {
-                    if (Pairs[0].Equals("BackupInterval", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return int.Parse(Pairs[1]);
-                    }
-                }
-            }
-            return 300;
-        }
-
-        private class InstanceInfo
-        {
-            public Instance Instance = new Instance();
-            public String FilePath = "";
-            public String BackupDir = "";
-            public Optional<int> MaxBackupCount = Optional<int>.Empty;
-            public int BackupInterval = 300;
-            public KrustallosData Data;
-            public Niveum.RelationSchema.Schema Schema;
-            public Firefly.Mapping.Binary.BinarySerializer sbs;
-            public Firefly.Mapping.Binary.BinarySerializer bs;
-
-            public InstanceInfo(String ConnectionString, IsolationLevel IsolationLevel, int NumPartition)
-            {
-                var Fragments = ConnectionString.Split(';');
-                foreach (var Fragment in Fragments)
-                {
-                    var Pairs = Fragment.Split('=');
-                    if (Pairs.Length >= 2)
-                    {
-                        if (Pairs[0].Equals("File", StringComparison.OrdinalIgnoreCase))
-                        {
-                            this.FilePath = FileNameHandling.GetAbsolutePath(Pairs[1], System.Environment.CurrentDirectory);
-                        }
-                        else if (Pairs[0].Equals("BackupDir", StringComparison.OrdinalIgnoreCase))
-                        {
-                            this.BackupDir = FileNameHandling.GetAbsolutePath(Pairs[1], System.Environment.CurrentDirectory);
-                        }
-                        else if (Pairs[0].Equals("MaxBackupCount", StringComparison.OrdinalIgnoreCase))
-                        {
-                            this.MaxBackupCount = int.Parse(Pairs[1]);
-                        }
-                        else if (Pairs[0].Equals("BackupInterval", StringComparison.OrdinalIgnoreCase))
-                        {
-                            this.BackupInterval = int.Parse(Pairs[1]);
-                        }
-                    }
-                }
-                if (this.FilePath == "") { throw new InvalidOperationException("InvalidConnectionString: {0}".Formats(ConnectionString)); }
-
                 Data = new KrustallosData(NumPartition);
-                sbs = Niveum.ObjectSchema.BinarySerializerWithString.Create();
-                bs = KrustallosSerializer.Create();
-                using (var da = new KrustallosDataAccess(Instance, Data, IsolationLevel, (ITransactionLock)(null)))
-                {
-                    Schema = da.Load(sbs, bs, FilePath);
-                }
+                var Registry = new ChangeSerializerRegistry();
+                KrustallosDataSerializerRegister.RegisterSerializers(Registry, Data);
+                Byte[] Schema = null;
+                Storage = new StorageManager(ConnectionString, Registry,
+                    (Instance, FilePath) =>
+                    {
+                        // Loading precedes callers, so no application lock is needed.
+                        using (var da = new KrustallosDataAccess(Instance, Data, IsolationLevel, (ITransactionLock)null))
+                        {
+                            Schema = da.Load(FilePath);
+                        }
+                    },
+                    Instance => new DataSnapshot(Instance, Data, Schema), FatalError, Warning);
             }
         }
-        private Dictionary<String, Lazy<InstanceInfo>> Instances = new Dictionary<String, Lazy<InstanceInfo>>();
+
+        private sealed class DataSnapshot : IDataSnapshot
+        {
+            private readonly KrustallosDataAccess DataAccess;
+            private readonly Byte[] Schema;
+
+            public Version ReaderVersion { get; }
+            public IDictionary<IVersionedPartition, Optional<Version>> Versions { get; }
+
+            public DataSnapshot(Instance Instance, KrustallosData Data, Byte[] Schema)
+            {
+                this.Schema = Schema;
+                // Immutable states are pinned by MVCC; no application lock is needed.
+                DataAccess = new KrustallosDataAccess(Instance, Data, IsolationLevel.Snapshot, (ITransactionLock)null);
+                var Initialized = false;
+                try
+                {
+                    Versions = DataAccess.CaptureSnapshotVersions();
+                    ReaderVersion = DataAccess.GetReaderVersion();
+                    Initialized = true;
+                }
+                finally
+                {
+                    if (!Initialized)
+                    {
+                        DataAccess.Dispose();
+                    }
+                }
+            }
+
+            public Tuple<UInt64, UInt64> Save(IWritableSeekableStream Stream)
+            {
+                return DataAccess.Save(Stream, Schema);
+            }
+
+            public void Dispose()
+            {
+                DataAccess.Dispose();
+            }
+        }
+
+        private readonly Dictionary<String, Lazy<InstanceInfo>> Instances = new Dictionary<String, Lazy<InstanceInfo>>();
+        private bool Closed;
 
         public IDataAccess Create(String ConnectionString, IsolationLevel IsolationLevel, Func<Transaction, ITransactionLock> TransactionLockFactory, int NumPartition)
         {
             Lazy<InstanceInfo> LazyInstance;
             lock (Instances)
             {
-                if (Instances.ContainsKey(ConnectionString))
+                if (Closed)
                 {
-                    LazyInstance = Instances[ConnectionString];
+                    throw new ObjectDisposedException("KrustallosFileDataAccessPool");
                 }
-                else
+                if (!Instances.TryGetValue(ConnectionString, out LazyInstance))
                 {
-                    LazyInstance = new Lazy<InstanceInfo>(() => new InstanceInfo(ConnectionString, IsolationLevel, NumPartition));
+                    LazyInstance = new Lazy<InstanceInfo>(() => new InstanceInfo(ConnectionString, IsolationLevel, NumPartition, Error => FatalError?.Invoke(Error), Message => Warning?.Invoke(Message)));
                     Instances.Add(ConnectionString, LazyInstance);
                 }
             }
-            var ii = LazyInstance.Value;
-            return new KrustallosDataAccess(ii.Instance, ii.Data, IsolationLevel, TransactionLockFactory);
+            var Info = LazyInstance.Value;
+            Info.Storage.CheckHealthy();
+            return new KrustallosDataAccess(Info.Storage.Instance, Info.Data, IsolationLevel, TransactionLockFactory);
         }
 
-        private Object SaveLockee = new Object();
         public void SaveAll()
         {
-            lock (SaveLockee)
+            Lazy<InstanceInfo>[] CurrentInstances;
+            lock (Instances)
             {
-                var InstancesSnapshot = new List<Lazy<InstanceInfo>>();
-                lock (Instances)
+                CurrentInstances = Instances.Values.ToArray();
+            }
+            foreach (var Entry in CurrentInstances)
+            {
+                Entry.Value.Storage.Save();
+            }
+        }
+
+        public void Dispose()
+        {
+            Lazy<InstanceInfo>[] CurrentInstances;
+            lock (Instances)
+            {
+                if (Closed)
                 {
-                    InstancesSnapshot = Instances.Values.ToList();
+                    return;
                 }
-                foreach (var p in InstancesSnapshot)
-                {
-                    var i = p.Value;
-                    DateTime Time;
-                    Version Version;
-                    using (var da = new KrustallosDataAccess(i.Instance, i.Data, IsolationLevel.Snapshot, (ITransactionLock)(null)))
-                    {
-                        Version = da.GetReaderVersion();
-                        Time = DateTime.UtcNow;
-                        var Dir = FileNameHandling.GetFileDirectory(i.FilePath);
-                        if (!Directory.Exists(Dir))
-                        {
-                            Directory.CreateDirectory(Dir);
-                        }
-                        using (var s = new ReliableFileWriteStream(i.FilePath))
-                        {
-                            da.Save(i.sbs, i.bs, s, i.Schema);
-                        }
-                    }
-                    if (i.BackupDir != "")
-                    {
-                        if (!Directory.Exists(i.BackupDir))
-                        {
-                            Directory.CreateDirectory(i.BackupDir);
-                        }
-                        var FileName = FileNameHandling.GetFileName(i.FilePath);
-                        var FilePath = FileNameHandling.GetPath(i.BackupDir, FileNameHandling.GetMainFileName(FileName) + Time.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + "-" + Version.ToString() + "." + FileNameHandling.GetExtendedFileName(FileName));
-                        if (!File.Exists(FilePath))
-                        {
-                            File.Copy(i.FilePath, FilePath + ".new", true);
-                            File.Move(FilePath + ".new", FilePath);
-                        }
-                        if (i.MaxBackupCount.OnSome)
-                        {
-                            var MaxBackupCount = i.MaxBackupCount.Value;
-                            var FilesToDelete = new List<String>();
-                            var FilePaths = new SortedSet<String>(StringComparer.OrdinalIgnoreCase);
-                            foreach (var f in Directory.EnumerateFiles(i.BackupDir, "*", SearchOption.TopDirectoryOnly))
-                            {
-                                FilePaths.Add(f);
-                                while (FilePaths.Count > MaxBackupCount)
-                                {
-                                    var First = FilePaths.First();
-                                    FilePaths.Remove(First);
-                                    FilesToDelete.Add(First);
-                                }
-                            }
-                            foreach (var f in FilesToDelete)
-                            {
-                                if (File.Exists(f))
-                                {
-                                    try
-                                    {
-                                        File.Delete(f);
-                                    }
-                                    catch
-                                    {
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                Closed = true;
+                CurrentInstances = Instances.Values.ToArray();
+            }
+            foreach (var Entry in CurrentInstances)
+            {
+                Entry.Value.Storage.Dispose();
             }
         }
     }

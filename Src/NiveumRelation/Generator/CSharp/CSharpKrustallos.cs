@@ -3,7 +3,7 @@
 //  File:        CSharpKrustallos.cs
 //  Location:    Niveum.Relation <Visual C#>
 //  Description: 关系类型结构C# Krustallos代码生成器
-//  Version:     2026.06.07.
+//  Version:     2026.12.12.
 //  Copyright(C) F.R.C.
 //
 //==========================================================================
@@ -170,7 +170,7 @@ namespace Niveum.RelationSchema.CSharpKrustallos
                 foreach (var k in Keys)
                 {
                     var IndexName = e.Name + GetByIndex(k.Columns.Select(c => c.IsDescending ? c.Name + "Desc" : c.Name));
-                    var IndexType = "ImmutableSortedDictionary<Key, " + e.Name + ">";
+                    var IndexType = "IImmutableSortedDictionary<Key, " + e.Name + ">";
                     l.AddRange(Data_IndexDefinition(IndexName, IndexType));
                 }
                 foreach (var f in e.Fields.Where(f => f.Attribute.OnColumn && f.Attribute.Column.IsIdentity))
@@ -195,11 +195,12 @@ namespace Niveum.RelationSchema.CSharpKrustallos
                 {
                     var Index = String.Join(", ", (new List<String> { e.Name }).Concat(k.Columns.Select(c => c.IsDescending ? c.Name + "-" : c.Name)).Select(v => @"""{0}""".Formats(v)));
                     var IndexName = e.Name + GetByIndex(k.Columns.Select(c => c.IsDescending ? c.Name + "Desc" : c.Name));
-                    var IndexType = "ImmutableSortedDictionary<Key, " + e.Name + ">";
+                    var IndexType = "IImmutableSortedDictionary<Key, " + e.Name + ">";
+                    var ConcreteIndexType = "ImmutableSortedDictionary<Key, " + e.Name + ">";
                     var KeyComparer = "new KeyComparer({0})".Formats(String.Join(", ", k.Columns.Select(c => "ConcurrentComparer.AsObjectComparer(ConcurrentComparer.CreateDefault<{0}>({1}))".Formats(GetTypeString(d[c.Name].Type), c.IsDescending ? "true" : "false"))));
                     var CanBePartitioned = KeyCanBePartitioned[k];
                     var NumPartition = CanBePartitioned ? "NumPartition" : "1";
-                    l.AddRange(Data_IndexInitialization(Index, IndexName, IndexType, KeyComparer, NumPartition));
+                    l.AddRange(Data_IndexInitialization(Index, IndexName, IndexType, ConcreteIndexType, KeyComparer, NumPartition));
                 }
                 foreach (var f in e.Fields.Where(f => f.Attribute.OnColumn && f.Attribute.Column.IsIdentity))
                 {
@@ -592,7 +593,7 @@ namespace Niveum.RelationSchema.CSharpKrustallos
                     var SequenceName = "SequenceOf" + e.Name + "Dot" + f.Name;
                     Updates.AddRange(LoadSave_UpdateSequence(SequenceName, f.Name));
                 }
-                l.AddRange(LoadSave_Load(IndexNames, Partitions, Updates, e.Name));
+                l.AddRange(LoadSave_Load(IndexNames, Partitions, Updates, OS.ObjectSchemaExtensions.SimpleName(OS.ObjectSchemaExtensions.GetTypeSpec(InnerTypeDict[e.Name]), BinaryNamespaceName)));
             }
             return l;
         }
@@ -603,9 +604,55 @@ namespace Niveum.RelationSchema.CSharpKrustallos
             foreach (var e in Schema.Types.Where(t => t.OnEntity).Select(t => t.Entity))
             {
                 var IndexName = e.Name + GetByIndex(e.PrimaryKey.Columns.Select(c => c.IsDescending ? c.Name + "Desc" : c.Name));
-                l.AddRange(LoadSave_Save(IndexName));
+                l.AddRange(LoadSave_Save(IndexName, OS.ObjectSchemaExtensions.SimpleName(OS.ObjectSchemaExtensions.GetTypeSpec(InnerTypeDict[e.Name]), BinaryNamespaceName)));
             }
             return l;
+        }
+
+        private String BinaryNamespaceName
+        {
+            get
+            {
+                return EntityNamespaceName == "" ? "KrustallosBinary" : EntityNamespaceName + ".KrustallosBinary";
+            }
+        }
+
+        public IEnumerable<String> GetDataSerializerRegister()
+        {
+            var Registrations = new List<String>();
+            foreach (var e in Schema.Types.Where(t => t.OnEntity).Select(t => t.Entity))
+            {
+                var Fields = InnerTypeDict[e.Name].Record.Fields.ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
+                var Observe = new List<String>();
+                foreach (var f in e.Fields.Where(f => f.Attribute.OnColumn && f.Attribute.Column.IsIdentity))
+                {
+                    Observe.AddRange(DataSerializerRegister_Observe("SequenceOf" + e.Name + "Dot" + f.Name, f.Name));
+                }
+                foreach (var k in KeysDict[e.Name])
+                {
+                    var IndexName = e.Name + GetByIndex(k.Columns.Select(c => c.IsDescending ? c.Name + "Desc" : c.Name));
+                    var Key = String.Join(", ", k.Columns.Select(c => "v." + GetEscapedIdentifier(c.Name)));
+                    var KeyWrites = k.Columns.SelectMany((c, i) => DataSerializerRegister_WriteKeyColumn(GetTypeString(Fields[c.Name].Type), OS.ObjectSchemaExtensions.SimpleName(Fields[c.Name].Type, BinaryNamespaceName), i.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                    var KeyReads = String.Join(", ", k.Columns.Select(c => "Binary.BinaryTranslator.{0}FromBinary(s)".Formats(OS.ObjectSchemaExtensions.SimpleName(Fields[c.Name].Type, BinaryNamespaceName))));
+                    var RecordName = OS.ObjectSchemaExtensions.SimpleName(OS.ObjectSchemaExtensions.GetTypeSpec(InnerTypeDict[e.Name]), BinaryNamespaceName);
+                    Registrations.AddRange(DataSerializerRegister_Register(IndexName, RecordName, Key, KeyWrites, KeyReads, Observe));
+                }
+            }
+            return DataSerializerRegister(Registrations);
+        }
+
+        public IEnumerable<String> GetSnapshotCaptures()
+        {
+            var Captures = new List<String>();
+            foreach (var e in Schema.Types.Where(t => t.OnEntity).Select(t => t.Entity))
+            {
+                foreach (var k in KeysDict[e.Name])
+                {
+                    var IndexName = e.Name + GetByIndex(k.Columns.Select(c => c.IsDescending ? c.Name + "Desc" : c.Name));
+                    Captures.AddRange(SnapshotCapture(IndexName));
+                }
+            }
+            return Captures;
         }
 
         public IEnumerable<String> GetComplexTypes()
@@ -619,6 +666,7 @@ namespace Niveum.RelationSchema.CSharpKrustallos
             var Clones = GetClones();
             var Hash = Schema.Hash().ToString("X16", System.Globalization.CultureInfo.InvariantCulture);
             l.AddRange(Data(IndexAndSequenceDefinitions, IndexAndSequenceInitializations));
+            l.AddRange(GetDataSerializerRegister());
             l.Add("");
             l.AddRange(DataAccessBase());
             l.Add("");
@@ -640,12 +688,7 @@ namespace Niveum.RelationSchema.CSharpKrustallos
 
             var Loads = GetLoads();
             var Saves = GetSaves();
-            l.AddRange(LoadSave(Hash, Loads, Saves));
-            l.Add("");
-
-            l.AddRange(Serializer());
-            l.Add("");
-            l.AddRange(DataAccessPool(Hash));
+            l.AddRange(LoadSave(Hash, Loads, Saves, GetSnapshotCaptures()));
             l.Add("");
 
             if (l.Count > 0)
@@ -661,7 +704,9 @@ namespace Niveum.RelationSchema.CSharpKrustallos
             var Primitives = GetPrimitives();
             var ComplexTypes = GetComplexTypes();
 
-            return Main(NamespaceName, Schema.Imports, Primitives, ComplexTypes, EnableNullableDeclaration);
+            var Binary = new OS.CSharpBinary.Templates(InnerSchema, false);
+            var Translator = Binary.GetTypes(InnerSchema, BinaryNamespaceName).Skip(Binary.GetPrimitives(InnerSchema).Count);
+            return Main(NamespaceName, Schema.Imports, Primitives, ComplexTypes, EnableNullableDeclaration).Concat(Translator);
         }
     }
 }

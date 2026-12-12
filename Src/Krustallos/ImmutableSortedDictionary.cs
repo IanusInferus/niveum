@@ -1,14 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Krustallos
 {
-    public class ImmutableSortedDictionary<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TValue>>
+    public class ImmutableSortedDictionary<TKey, TValue> : IImmutableSortedDictionary<TKey, TValue>
     {
-        private Func<TKey, TKey, int> Compare;
+        public Func<TKey, TKey, int> Compare { get; }
         private Node Root;
 
         public ImmutableSortedDictionary()
@@ -152,7 +150,10 @@ namespace Krustallos
         }
         public IEnumerable<KeyValuePair<TKey, TValue>> Range(Optional<TKey> Lower, Optional<TKey> Upper, int Skip, int Take)
         {
-            if (Skip < 0) { Skip = 0; }
+            if (Skip < 0)
+            {
+                Skip = 0;
+            }
             if (Take <= 0)
             {
                 return Enumerable.Empty<KeyValuePair<TKey, TValue>>();
@@ -245,22 +246,34 @@ namespace Krustallos
 
         private static int GetCount(Node n)
         {
-            if (n == null) { return 0; }
+            if (n == null)
+            {
+                return 0;
+            }
             return n.Count;
         }
         private static int GetHeight(Node n)
         {
-            if (n == null) { return 0; }
+            if (n == null)
+            {
+                return 0;
+            }
             return n.Height;
         }
         private static int GetBalanceFactor(Node n)
         {
-            if (n == null) { return 0; }
+            if (n == null)
+            {
+                return 0;
+            }
             return GetHeight(n.Left) - GetHeight(n.Right);
         }
         private IEnumerable<KeyValuePair<TKey, TValue>> Range(Node n, Optional<TKey> Lower, Optional<TKey> Upper)
         {
-            if (n == null) { yield break; }
+            if (n == null)
+            {
+                yield break;
+            }
 
             var nAgainstLower = Lower.OnNone ? 1 : Compare(n.Key, Lower.Value);
             var nAgainstUpper = Upper.OnNone ? -1 : Compare(n.Key, Upper.Value);
@@ -288,7 +301,10 @@ namespace Krustallos
         }
         private IEnumerable<KeyValuePair<TKey, TValue>> RangeByIndex(Node n, Optional<int> LowerIndex, Optional<int> UpperIndex)
         {
-            if (n == null) { yield break; }
+            if (n == null)
+            {
+                yield break;
+            }
 
             var Index = GetCount(n.Left);
             var nAgainstLower = LowerIndex.OnNone ? 1 : Index.CompareTo(LowerIndex.Value);
@@ -317,7 +333,10 @@ namespace Krustallos
         }
         private int RangeCount(Node n, Optional<TKey> Lower, Optional<TKey> Upper)
         {
-            if (n == null) { return 0; }
+            if (n == null)
+            {
+                return 0;
+            }
 
             var nAgainstLower = Lower.OnNone ? 1 : Compare(n.Key, Lower.Value);
             var nAgainstUpper = Upper.OnNone ? -1 : Compare(n.Key, Upper.Value);
@@ -350,7 +369,10 @@ namespace Krustallos
         }
         private IEnumerable<KeyValuePair<TKey, TValue>> RangeReversed(Node n, Optional<TKey> Lower, Optional<TKey> Upper)
         {
-            if (n == null) { yield break; }
+            if (n == null)
+            {
+                yield break;
+            }
 
             var nAgainstLower = Lower.OnNone ? 1 : Compare(n.Key, Lower.Value);
             var nAgainstUpper = Upper.OnNone ? -1 : Compare(n.Key, Upper.Value);
@@ -378,7 +400,10 @@ namespace Krustallos
         }
         private IEnumerable<KeyValuePair<TKey, TValue>> RangeByIndexReversed(Node n, Optional<int> LowerIndex, Optional<int> UpperIndex)
         {
-            if (n == null) { yield break; }
+            if (n == null)
+            {
+                yield break;
+            }
 
             var Index = GetCount(n.Left);
             var nAgainstLower = LowerIndex.OnNone ? 1 : Index.CompareTo(LowerIndex.Value);
@@ -407,15 +432,24 @@ namespace Krustallos
         }
         public ImmutableSortedDictionary<TKey, TValue> Add(TKey Key, TValue Value)
         {
-            return new ImmutableSortedDictionary<TKey, TValue>(this.Compare) { Root = Add(Root, Key, Value) };
+            return new ImmutableSortedDictionary<TKey, TValue>(this.Compare)
+            {
+                Root = Add(Root, Key, Value)
+            };
         }
         public ImmutableSortedDictionary<TKey, TValue> Remove(TKey Key)
         {
-            return new ImmutableSortedDictionary<TKey, TValue>(this.Compare) { Root = Remove(Root, Key) };
+            return new ImmutableSortedDictionary<TKey, TValue>(this.Compare)
+            {
+                Root = Remove(Root, Key)
+            };
         }
         public ImmutableSortedDictionary<TKey, TValue> SetItem(TKey Key, TValue Value)
         {
-            return new ImmutableSortedDictionary<TKey, TValue>(this.Compare) { Root = SetItem(Root, Key, Value) };
+            return new ImmutableSortedDictionary<TKey, TValue>(this.Compare)
+            {
+                Root = SetItem(Root, Key, Value)
+            };
         }
         public ImmutableSortedDictionary<TKey, TValue> AddIfNotExist(TKey Key, TValue Value)
         {
@@ -493,6 +527,43 @@ namespace Krustallos
             }
         }
 
+        IImmutableSortedDictionary<TKey, TValue> IImmutableSortedDictionary<TKey, TValue>.Add(TKey Key, TValue Value)
+        {
+            return Add(Key, Value);
+        }
+        IImmutableSortedDictionary<TKey, TValue> IImmutableSortedDictionary<TKey, TValue>.Remove(TKey Key)
+        {
+            return Remove(Key);
+        }
+        IImmutableSortedDictionary<TKey, TValue> IImmutableSortedDictionary<TKey, TValue>.SetItem(TKey Key, TValue Value)
+        {
+            return SetItem(Key, Value);
+        }
+        IImmutableSortedDictionary<TKey, TValue> IImmutableSortedDictionary<TKey, TValue>.AddIfNotExist(TKey Key, TValue Value)
+        {
+            return AddIfNotExist(Key, Value);
+        }
+        IImmutableSortedDictionary<TKey, TValue> IImmutableSortedDictionary<TKey, TValue>.AddOrSetItem(TKey Key, TValue Value)
+        {
+            return AddOrSetItem(Key, Value);
+        }
+        IImmutableSortedDictionary<TKey, TValue> IImmutableSortedDictionary<TKey, TValue>.SetItemIfExist(TKey Key, TValue Value)
+        {
+            return SetItemIfExist(Key, Value);
+        }
+        IImmutableSortedDictionary<TKey, TValue> IImmutableSortedDictionary<TKey, TValue>.RemoveIfExist(TKey Key)
+        {
+            return RemoveIfExist(Key);
+        }
+        IImmutableSortedDictionary<TKey, TValue> IImmutableSortedDictionary<TKey, TValue>.RemoveRange(IEnumerable<TKey> Range)
+        {
+            return RemoveRange(Range);
+        }
+        IImmutableSortedDictionary<TKey, TValue> IImmutableSortedDictionary<TKey, TValue>.RemoveAll()
+        {
+            return RemoveAll();
+        }
+
         private Node Add(Node n, TKey Key, TValue Value)
         {
             if (n == null)
@@ -500,7 +571,10 @@ namespace Krustallos
                 return new Node(Key, Value, null, null);
             }
             var Result = Compare(n.Key, Key);
-            if (Result == 0) { throw new InvalidOperationException("KeyExist"); }
+            if (Result == 0)
+            {
+                throw new InvalidOperationException("KeyExist");
+            }
             if (Result > 0)
             {
                 return Rebalance(new Node(n.Key, n.Value, Add(n.Left, Key, Value), n.Right));
@@ -512,7 +586,10 @@ namespace Krustallos
         }
         private Node Remove(Node n, TKey Key)
         {
-            if (n == null) { throw new InvalidOperationException("KeyNotExist"); }
+            if (n == null)
+            {
+                throw new InvalidOperationException("KeyNotExist");
+            }
             var Result = Compare(n.Key, Key);
             if (Result == 0)
             {
@@ -550,7 +627,10 @@ namespace Krustallos
         }
         private Node SetItem(Node n, TKey Key, TValue Value)
         {
-            if (n == null) { throw new InvalidOperationException("KeyNotExist"); }
+            if (n == null)
+            {
+                throw new InvalidOperationException("KeyNotExist");
+            }
             var Result = Compare(n.Key, Key);
             if (Result == 0)
             {

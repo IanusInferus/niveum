@@ -109,9 +109,9 @@ namespace Niveum.RelationSchema.CSharpKrustallos
                 yield return _Line;
             }
         }
-        public IEnumerable<String> Data_IndexInitialization(String Index, String IndexName, String IndexType, String KeyComparer, String NumPartition)
+        public IEnumerable<String> Data_IndexInitialization(String Index, String IndexName, String IndexType, String ConcreteIndexType, String KeyComparer, String NumPartition)
         {
-            foreach (var _Line in Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Begin(), "this."), GetEscapedIdentifier(IndexName)), " = new VersionedStore<"), GetEscapedIdentifier(IndexType)), ">(new String[] { "), Index), " }, () => new "), GetEscapedIdentifier(IndexType)), "("), KeyComparer), "), "), NumPartition), ");"))
+            foreach (var _Line in Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Combine(Begin(), "this."), GetEscapedIdentifier(IndexName)), " = new VersionedStore<"), GetEscapedIdentifier(IndexType)), ">(new String[] { "), Index), " }, () => new "), GetEscapedIdentifier(ConcreteIndexType)), "("), KeyComparer), "), "), NumPartition), ");"))
             {
                 yield return _Line;
             }
@@ -122,6 +122,93 @@ namespace Niveum.RelationSchema.CSharpKrustallos
             {
                 yield return _Line;
             }
+        }
+        public IEnumerable<String> DataSerializerRegister(IEnumerable<String> Registrations)
+        {
+            yield return "public static class KrustallosDataSerializerRegister";
+            yield return "{";
+            yield return "    private static Byte[] SerializeLogBytes(Action<Binary.IWritableStream> Write)";
+            yield return "    {";
+            yield return "        using (var s = new Binary.ByteArrayStream())";
+            yield return "        {";
+            yield return "            Write(s);";
+            yield return "            s.Position = 0;";
+            yield return "            return s.ReadBytes(s.Length);";
+            yield return "        }";
+            yield return "    }";
+            yield return "";
+            yield return "    private static T DeserializeLogBytes<T>(Byte[] Bytes, Func<Binary.IReadableStream, T> Read)";
+            yield return "    {";
+            yield return "        using (var s = new Binary.ByteArrayStream())";
+            yield return "        {";
+            yield return "            s.WriteBytes(Bytes);";
+            yield return "            s.Position = 0;";
+            yield return "            var Value = Read(s);";
+            yield return "            if (s.Position != s.Length)";
+            yield return "            {";
+            yield return "                throw new System.IO.InvalidDataException(\"TrailingLogRecordBytes\");";
+            yield return "            }";
+            yield return "            return Value;";
+            yield return "        }";
+            yield return "    }";
+            yield return "";
+            yield return "    public static void RegisterSerializers(ChangeSerializerRegistry Registry, KrustallosData Data)";
+            yield return "    {";
+            foreach (var _Line in Combine(Combine(Begin(), "        "), Registrations))
+            {
+                yield return _Line;
+            }
+            yield return "    }";
+            yield return "}";
+        }
+        public IEnumerable<String> DataSerializerRegister_Register(String IndexName, String RecordName, String Key, IEnumerable<String> KeyWrites, String KeyReads, IEnumerable<String> Observe)
+        {
+            foreach (var _Line in Combine(Combine(Combine(Combine(Combine(Begin(), "Registry.Register(Data."), GetEscapedIdentifier(IndexName)), ", Value => ChangeSerializer.Serialize(Value, v => SerializeLogBytes(s => Binary.BinaryTranslator."), GetEscapedIdentifier(Combine(Combine(Begin(), RecordName), "ToBinary"))), "(s, v)), k => SerializeLogBytes(s =>"))
+            {
+                yield return _Line;
+            }
+            yield return "{";
+            foreach (var _Line in Combine(Combine(Begin(), "    "), KeyWrites))
+            {
+                yield return _Line;
+            }
+            foreach (var _Line in Combine(Combine(Combine(Combine(Combine(Combine(Combine(Begin(), "})), (Current, Payload) => ChangeSerializer.Deserialize(Current, Payload, Bytes => DeserializeLogBytes(Bytes, Binary.BinaryTranslator."), GetEscapedIdentifier(Combine(Combine(Begin(), RecordName), "FromBinary"))), "), Bytes => DeserializeLogBytes(Bytes, s => new Key("), KeyReads), ")), v => new Key("), Key), "), v =>"))
+            {
+                yield return _Line;
+            }
+            yield return "{";
+            foreach (var _Line in Combine(Combine(Begin(), "    "), Observe))
+            {
+                yield return _Line;
+            }
+            yield return "}));";
+        }
+        public IEnumerable<String> DataSerializerRegister_WriteKeyColumn(String ColumnType, String ColumnName, String ColumnIndex)
+        {
+            foreach (var _Line in Combine(Combine(Combine(Combine(Combine(Combine(Combine(Begin(), "Binary.BinaryTranslator."), GetEscapedIdentifier(Combine(Combine(Begin(), ColumnName), "ToBinary"))), "(s, ("), GetEscapedIdentifier(ColumnType)), ")k.Columns["), ColumnIndex), "]);"))
+            {
+                yield return _Line;
+            }
+        }
+        public IEnumerable<String> DataSerializerRegister_Observe(String SequenceName, String FieldName)
+        {
+            foreach (var _Line in Combine(Combine(Combine(Combine(Combine(Begin(), "Data."), GetEscapedIdentifier(SequenceName)), ".SkipPass(v."), GetEscapedIdentifier(FieldName)), ");"))
+            {
+                yield return _Line;
+            }
+        }
+        public IEnumerable<String> SnapshotCapture(String IndexName)
+        {
+            foreach (var _Line in Combine(Combine(Combine(Begin(), "for (var p = 0; p < Data."), GetEscapedIdentifier(IndexName)), ".NumPartition; p += 1)"))
+            {
+                yield return _Line;
+            }
+            yield return "{";
+            foreach (var _Line in Combine(Combine(Combine(Begin(), "    Transaction.CheckReaderVersioned(Data."), GetEscapedIdentifier(IndexName)), ", p, Content => 0);"))
+            {
+                yield return _Line;
+            }
+            yield return "}";
         }
         public IEnumerable<String> DataAccessBase()
         {
@@ -135,14 +222,14 @@ namespace Niveum.RelationSchema.CSharpKrustallos
             yield return "    {";
             yield return "        this.Instance = Instance;";
             yield return "        this.Data = Data;";
-            yield return "        this.Transaction = new Transaction(this.Instance, IsolationLevel);";
+            yield return "        this.Transaction = Instance.CreateTransaction(IsolationLevel);";
             yield return "        this.TransactionLock = TransactionLock;";
             yield return "    }";
             yield return "    public KrustallosDataAccess(Instance Instance, KrustallosData Data, IsolationLevel IsolationLevel, Func<Transaction, ITransactionLock> TransactionLockFactory)";
             yield return "    {";
             yield return "        this.Instance = Instance;";
             yield return "        this.Data = Data;";
-            yield return "        this.Transaction = new Transaction(this.Instance, IsolationLevel);";
+            yield return "        this.Transaction = Instance.CreateTransaction(IsolationLevel);";
             yield return "        this.TransactionLock = TransactionLockFactory(Transaction);";
             yield return "    }";
             yield return "";
@@ -661,11 +748,11 @@ namespace Niveum.RelationSchema.CSharpKrustallos
             }
             yield return "}";
         }
-        public IEnumerable<String> LoadSave(String Hash, IEnumerable<String> Loads, IEnumerable<String> Saves)
+        public IEnumerable<String> LoadSave(String Hash, IEnumerable<String> Loads, IEnumerable<String> Saves, IEnumerable<String> Captures)
         {
             yield return "public partial class KrustallosDataAccess";
             yield return "{";
-            foreach (var _Line in Combine(Combine(Combine(Begin(), "    private const UInt64 Hash = 0x"), Hash), ";"))
+            foreach (var _Line in Combine(Combine(Combine(Begin(), "    public const UInt64 Hash = 0x"), Hash), ";"))
             {
                 yield return _Line;
             }
@@ -673,70 +760,173 @@ namespace Niveum.RelationSchema.CSharpKrustallos
             yield return "    {";
             yield return "        return Transaction.GetReaderVersion();";
             yield return "    }";
-            yield return "    public Niveum.RelationSchema.Schema Load(IBinaryReader<IReadableStream> sbr, IBinaryReader<IReadableStream> br, String Path)";
+            yield return "    public Dictionary<IVersionedPartition, Optional<Version>> CaptureSnapshotVersions()";
+            yield return "    {";
+            yield return "        Transaction.BeginTrackSnapshotVersions();";
+            foreach (var _Line in Combine(Combine(Begin(), "        "), Captures))
+            {
+                yield return _Line;
+            }
+            yield return "        return Transaction.EndTrackSnapshotVersions();";
+            yield return "    }";
+            yield return "    public Byte[] Load(String Path)";
             yield return "    {";
             yield return "        using (var s = Streams.OpenReadable(Path))";
             yield return "        {";
-            yield return "            return Load(sbr, br, s);";
+            yield return "            return Load(s);";
             yield return "        }";
             yield return "    }";
-            yield return "    public void Save(IBinaryWriter<IWritableStream> sbw, IBinaryWriter<IWritableStream> bw, String Path, Niveum.RelationSchema.Schema Schema)";
+            yield return "    public Tuple<UInt64, UInt64> Save(String Path, Byte[] Schema)";
             yield return "    {";
+            yield return "        if (Schema == null || Schema.Length == 0)";
+            yield return "        {";
+            yield return "            throw new ArgumentException(\"EmptySnapshotSchema\", \"Schema\");";
+            yield return "        }";
             yield return "        using (var s = Streams.CreateResizable(Path))";
             yield return "        {";
-            yield return "            Save(sbw, bw, s, Schema);";
+            yield return "            return Save(s, Schema);";
             yield return "        }";
             yield return "    }";
-            yield return "    public Niveum.RelationSchema.Schema Load(IBinaryReader<IReadableStream> sbr, IBinaryReader<IReadableStream> br, IReadableSeekableStream s)";
+            yield return "    public Byte[] Load(IReadableSeekableStream s)";
             yield return "    {";
             yield return "        if (s.ReadSimpleString(8) != \"KRUSDATA\") { throw new InvalidOperationException(); }";
             yield return "        var Hash = s.ReadUInt64();";
             yield return "        if (Hash != KrustallosDataAccess.Hash) { throw new InvalidOperationException(); }";
             yield return "        var SchemaLength = s.ReadInt64();";
-            yield return "        if (SchemaLength == 0) { throw new InvalidOperationException(); }";
-            yield return "        var SchemaPosition = s.Position;";
-            yield return "        var Schema = sbr.Read<Niveum.RelationSchema.Schema>(s);";
-            yield return "        if (s.Position != SchemaPosition + SchemaLength) { throw new InvalidOperationException(); }";
+            yield return "        if (SchemaLength <= 0 || SchemaLength > Int32.MaxValue || SchemaLength > s.Length - s.Position - 8)";
+            yield return "        {";
+            yield return "            throw new System.IO.InvalidDataException(\"InvalidSnapshotSchemaLength\");";
+            yield return "        }";
+            yield return "        var Schema = s.Read((int)SchemaLength);";
             yield return "        var DataLength = s.ReadInt64();";
-            yield return "        var DataPosition = s.Position;";
+            yield return "        if (DataLength < 0 || DataLength > s.Length - s.Position)";
+            yield return "        {";
+            yield return "            throw new System.IO.InvalidDataException(\"InvalidSnapshotDataLength\");";
+            yield return "        }";
+            yield return "        var Reader = new SnapshotReader(s, DataLength);";
             foreach (var _Line in Combine(Combine(Begin(), "        "), Loads))
             {
                 yield return _Line;
             }
-            yield return "        if (s.Position != DataPosition + DataLength) { throw new InvalidOperationException(); }";
+            yield return "        if (Reader.Remaining != 0)";
+            yield return "        {";
+            yield return "            throw new System.IO.InvalidDataException(\"SnapshotDataLengthMismatch\");";
+            yield return "        }";
             yield return "        return Schema;";
             yield return "    }";
-            yield return "    public void Save(IBinaryWriter<IWritableStream> sbw, IBinaryWriter<IWritableStream> bw, IWritableSeekableStream s, Niveum.RelationSchema.Schema Schema)";
+            yield return "    public Tuple<UInt64, UInt64> Save(IWritableSeekableStream s, Byte[] Schema)";
             yield return "    {";
+            yield return "        if (Schema == null || Schema.Length == 0)";
+            yield return "        {";
+            yield return "            throw new ArgumentException(\"EmptySnapshotSchema\", \"Schema\");";
+            yield return "        }";
             yield return "        s.WriteSimpleString(\"KRUSDATA\", 8);";
             yield return "        s.WriteUInt64(KrustallosDataAccess.Hash);";
-            yield return "        var SchemaLengthPosition = s.Position;";
-            yield return "        s.WriteInt64(0);";
-            yield return "        var SchemaPosition = s.Position;";
-            yield return "        sbw.Write(Schema, s);";
-            yield return "        var SchemaLength = s.Position - SchemaPosition;";
+            yield return "        s.WriteInt64(Schema.LongLength);";
+            yield return "        s.Write(Schema);";
             yield return "        var DataLengthPosition = s.Position;";
             yield return "        s.WriteInt64(0);";
             yield return "        var DataPosition = s.Position;";
+            yield return "        var Writer = new SnapshotWriter(s);";
             foreach (var _Line in Combine(Combine(Begin(), "        "), Saves))
             {
                 yield return _Line;
             }
             yield return "        var DataLength = s.Position - DataPosition;";
-            yield return "        s.Position = SchemaLengthPosition;";
-            yield return "        s.WriteInt64(SchemaLength);";
             yield return "        s.Position = DataLengthPosition;";
             yield return "        s.WriteInt64(DataLength);";
+            yield return "        return Tuple.Create(KrustallosDataAccess.Hash, Writer.Hash);";
+            yield return "    }";
+            yield return "";
+            yield return "    // Adapt the existing snapshot streams without taking their ownership.";
+            yield return "    private sealed class SnapshotReader : Binary.IReadableStream";
+            yield return "    {";
+            yield return "        private readonly IReadableStream Stream;";
+            yield return "        public Int64 Remaining { get; private set; }";
+            yield return "";
+            yield return "        public SnapshotReader(IReadableStream Stream, Int64 Length)";
+            yield return "        {";
+            yield return "            this.Stream = Stream;";
+            yield return "            Remaining = Length;";
+            yield return "        }";
+            yield return "";
+            yield return "        public Byte ReadByte()";
+            yield return "        {";
+            yield return "            if (Remaining == 0)";
+            yield return "            {";
+            yield return "                throw new System.IO.EndOfStreamException();";
+            yield return "            }";
+            yield return "            var Value = Stream.ReadByte();";
+            yield return "            Remaining -= 1;";
+            yield return "            return Value;";
+            yield return "        }";
+            yield return "";
+            yield return "        public Byte[] ReadBytes(int Size)";
+            yield return "        {";
+            yield return "            if (Size < 0 || Size > Remaining)";
+            yield return "            {";
+            yield return "                throw new System.IO.InvalidDataException(\"InvalidSnapshotReadLength\");";
+            yield return "            }";
+            yield return "            var Bytes = Stream.Read(Size);";
+            yield return "            Remaining -= Size;";
+            yield return "            return Bytes;";
+            yield return "        }";
+            yield return "";
+            yield return "        public void Dispose()";
+            yield return "        {";
+            yield return "        }";
+            yield return "    }";
+            yield return "";
+            yield return "    private sealed class SnapshotWriter : Binary.IWritableStream";
+            yield return "    {";
+            yield return "        private readonly IWritableStream Stream;";
+            yield return "";
+            yield return "        // FNV-1a 64-bit hash";
+            yield return "        public UInt64 Hash { get; private set; } = 14695981039346656037UL;";
+            yield return "";
+            yield return "        public SnapshotWriter(IWritableStream Stream)";
+            yield return "        {";
+            yield return "            this.Stream = Stream;";
+            yield return "        }";
+            yield return "";
+            yield return "        public void WriteByte(Byte Value)";
+            yield return "        {";
+            yield return "            Stream.WriteByte(Value);";
+            yield return "            unchecked";
+            yield return "            {";
+            yield return "                Hash = (Hash ^ Value) * 1099511628211UL;";
+            yield return "            }";
+            yield return "        }";
+            yield return "";
+            yield return "        public void WriteBytes(Byte[] Bytes)";
+            yield return "        {";
+            yield return "            Stream.Write(Bytes);";
+            yield return "            unchecked";
+            yield return "            {";
+            yield return "                foreach (var Value in Bytes)";
+            yield return "                {";
+            yield return "                    Hash = (Hash ^ Value) * 1099511628211UL;";
+            yield return "                }";
+            yield return "            }";
+            yield return "        }";
+            yield return "";
+            yield return "        public void Dispose()";
+            yield return "        {";
+            yield return "        }";
             yield return "    }";
             yield return "}";
         }
-        public IEnumerable<String> LoadSave_Load(IEnumerable<String> IndexNames, IEnumerable<String> Partitions, IEnumerable<String> Updates, String EntityName)
+        public IEnumerable<String> LoadSave_Load(IEnumerable<String> IndexNames, IEnumerable<String> Partitions, IEnumerable<String> Updates, String RecordName)
         {
             yield return "{";
-            yield return "    var Count = s.ReadInt32();";
+            yield return "    var Count = Binary.ReadStream.ReadInt32(Reader);";
+            yield return "    if (Count < 0)";
+            yield return "    {";
+            yield return "        throw new System.IO.InvalidDataException(\"InvalidSnapshotRecordCount\");";
+            yield return "    }";
             yield return "    for (int _k_ = 0; _k_ < Count; _k_ += 1)";
             yield return "    {";
-            foreach (var _Line in Combine(Combine(Combine(Begin(), "        var v = br.Read<"), GetEscapedIdentifier(EntityName)), ">(s);"))
+            foreach (var _Line in Combine(Combine(Combine(Begin(), "        var v = Binary.BinaryTranslator."), GetEscapedIdentifier(Combine(Combine(Begin(), RecordName), "FromBinary"))), "(Reader);"))
             {
                 yield return _Line;
             }
@@ -786,7 +976,7 @@ namespace Niveum.RelationSchema.CSharpKrustallos
                 yield return _Line;
             }
         }
-        public IEnumerable<String> LoadSave_Save(String IndexName)
+        public IEnumerable<String> LoadSave_Save(String IndexName, String RecordName)
         {
             yield return "{";
             foreach (var _Line in Combine(Combine(Combine(Combine(Combine(Begin(), "    var Partitions = Enumerable.Range(0, this.Data."), GetEscapedIdentifier(IndexName)), ".NumPartition).Select(_i_ => Transaction.CheckReaderVersioned(this.Data."), GetEscapedIdentifier(IndexName)), ", _i_, _d_ => _d_)).ToList();"))
@@ -794,99 +984,13 @@ namespace Niveum.RelationSchema.CSharpKrustallos
                 yield return _Line;
             }
             yield return "    var Count = Partitions.Select(_p_ => _p_.Count).Sum();";
-            yield return "    s.WriteInt32(Count);";
+            yield return "    Binary.WriteStream.WriteInt32(Writer, Count);";
             yield return "    foreach (var v in Partitions.SelectMany(_d_ => _d_).Select(_v_ => _v_.Value))";
             yield return "    {";
-            yield return "        bw.Write(v, s);";
-            yield return "    }";
-            yield return "}";
-        }
-        public IEnumerable<String> Serializer()
-        {
-            yield return "public class KrustallosSerializer";
-            yield return "{";
-            yield return "    public static BinarySerializer Create()";
-            yield return "    {";
-            yield return "        var bs = new BinarySerializer();";
-            yield return "        var st = new StringTranslator();";
-            yield return "        bs.PutReaderTranslator(st);";
-            yield return "        bs.PutWriterTranslator(st);";
-            yield return "        bs.PutCounterTranslator(st);";
-            yield return "        return bs;";
-            yield return "    }";
-            yield return "";
-            yield return "    private class StringTranslator : IProjectorToProjectorDomainTranslator<String, Byte[]>, IProjectorToProjectorRangeTranslator<String, Byte[]>";
-            yield return "    {";
-            yield return "        public Func<String, R> TranslateProjectorToProjectorDomain<R>(Func<Byte[], R> Projector)";
-            yield return "        {";
-            yield return "            return s => Projector(TextEncoding.UTF16.GetBytes(s));";
-            yield return "        }";
-            yield return "";
-            yield return "        public Func<D, String> TranslateProjectorToProjectorRange<D>(Func<D, Byte[]> Projector)";
-            yield return "        {";
-            yield return "            return k => TextEncoding.UTF16.GetString(Projector(k));";
-            yield return "        }";
-            yield return "    }";
-            yield return "}";
-        }
-        public IEnumerable<String> DataAccessPool(String Hash)
-        {
-            yield return "public class KrustallosDataAccessPool";
-            yield return "{";
-            yield return "    public UInt64 Hash";
-            yield return "    {";
-            yield return "        get";
-            yield return "        {";
-            foreach (var _Line in Combine(Combine(Combine(Begin(), "            return 0x"), Hash), ";"))
+            foreach (var _Line in Combine(Combine(Combine(Begin(), "        Binary.BinaryTranslator."), GetEscapedIdentifier(Combine(Combine(Begin(), RecordName), "ToBinary"))), "(Writer, v);"))
             {
                 yield return _Line;
             }
-            yield return "        }";
-            yield return "    }";
-            yield return "";
-            yield return "    private Dictionary<String, Lazy<KeyValuePair<Instance, KrustallosData>>> Instances = new Dictionary<String, Lazy<KeyValuePair<Instance, KrustallosData>>>();";
-            yield return "";
-            yield return "    public IDataAccess Create(String ConnectionString)";
-            yield return "    {";
-            yield return "        return Create(ConnectionString, IsolationLevel.Snapshot, (ITransactionLock)(null));";
-            yield return "    }";
-            yield return "    public IDataAccess Create(String ConnectionString, ITransactionLock TransactionLock)";
-            yield return "    {";
-            yield return "        return Create(ConnectionString, IsolationLevel.Snapshot, TransactionLock);";
-            yield return "    }";
-            yield return "    public IDataAccess Create(String ConnectionString, IsolationLevel IsolationLevel)";
-            yield return "    {";
-            yield return "        return Create(ConnectionString, IsolationLevel, (ITransactionLock)(null));";
-            yield return "    }";
-            yield return "    public IDataAccess Create(String ConnectionString, IsolationLevel IsolationLevel, ITransactionLock TransactionLock)";
-            yield return "    {";
-            yield return "        return Create(ConnectionString, IsolationLevel, t => TransactionLock);";
-            yield return "    }";
-            yield return "    public IDataAccess Create(String ConnectionString, IsolationLevel IsolationLevel, Func<Transaction, ITransactionLock> TransactionLockFactory)";
-            yield return "    {";
-            yield return "        return Create(ConnectionString, IsolationLevel, TransactionLockFactory, 16);";
-            yield return "    }";
-            yield return "    public IDataAccess Create(String ConnectionString, IsolationLevel IsolationLevel, ITransactionLock TransactionLock, int NumPartition)";
-            yield return "    {";
-            yield return "        return Create(ConnectionString, IsolationLevel, t => TransactionLock, NumPartition);";
-            yield return "    }";
-            yield return "    public IDataAccess Create(String ConnectionString, IsolationLevel IsolationLevel, Func<Transaction, ITransactionLock> TransactionLockFactory, int NumPartition)";
-            yield return "    {";
-            yield return "        Lazy<KeyValuePair<Instance, KrustallosData>> LazyPair;";
-            yield return "        lock (Instances)";
-            yield return "        {";
-            yield return "            if (Instances.ContainsKey(ConnectionString))";
-            yield return "            {";
-            yield return "                LazyPair = Instances[ConnectionString];";
-            yield return "            }";
-            yield return "            else";
-            yield return "            {";
-            yield return "                LazyPair = new Lazy<KeyValuePair<Instance, KrustallosData>>(() => new KeyValuePair<Instance, KrustallosData>(new Instance(), new KrustallosData(NumPartition)));";
-            yield return "                Instances.Add(ConnectionString, LazyPair);";
-            yield return "            }";
-            yield return "        }";
-            yield return "        var Pair = LazyPair.Value;";
-            yield return "        return new KrustallosDataAccess(Pair.Key, Pair.Value, IsolationLevel, TransactionLockFactory);";
             yield return "    }";
             yield return "}";
         }
@@ -910,11 +1014,7 @@ namespace Niveum.RelationSchema.CSharpKrustallos
             yield return "using System.Collections.Generic;";
             yield return "using System.Linq;";
             yield return "using System.Data;";
-            yield return "using Firefly;";
-            yield return "using Firefly.Mapping;";
-            yield return "using Firefly.Mapping.Binary;";
             yield return "using Firefly.Streaming;";
-            yield return "using Firefly.TextEncoding;";
             yield return "using Krustallos;";
             if (EntityNamespaceName != NamespaceName && EntityNamespaceName != "")
             {
@@ -932,6 +1032,10 @@ namespace Niveum.RelationSchema.CSharpKrustallos
                 yield return _Line;
             }
             yield return "using Version = Krustallos.Version;";
+            foreach (var _Line in Combine(Combine(Combine(Begin(), "using Binary = global::"), GetEscapedIdentifier(BinaryNamespaceName)), ";"))
+            {
+                yield return _Line;
+            }
             yield return "";
             if (NamespaceName == "")
             {

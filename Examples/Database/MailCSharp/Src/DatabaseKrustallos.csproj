@@ -54,6 +54,27 @@
     <Reference Include="System.Data" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\..\Src\Krustallos\BinaryLog.cs">
+      <Link>Krustallos\BinaryLog.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Src\Krustallos\ChangeSerializerRegistry.cs">
+      <Link>Krustallos\ChangeSerializerRegistry.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Src\Krustallos\ChangeSerializer.cs">
+      <Link>Krustallos\ChangeSerializer.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Src\Krustallos\BinaryLogManager.cs">
+      <Link>Krustallos\BinaryLogManager.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Src\Krustallos\BinaryLogRecovery.cs">
+      <Link>Krustallos\BinaryLogRecovery.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Src\Krustallos\IImmutableSortedDictionary.cs">
+      <Link>Krustallos\IImmutableSortedDictionary.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Src\Krustallos\TrackingImmutableSortedDictionary.cs">
+      <Link>Krustallos\TrackingImmutableSortedDictionary.cs</Link>
+    </Compile>
     <Compile Include="..\..\..\..\Src\Krustallos\ConcurrentComparer.cs">
       <Link>Krustallos\ConcurrentComparer.cs</Link>
     </Compile>
@@ -84,7 +105,12 @@
     <Compile Include="Krustallos\KrustallosDataAccess.cs" />
     <Compile Include="Krustallos\KrustallosDataAccessManual.cs" />
     <Compile Include="Krustallos\Provider.cs" />
-    <Compile Include="Krustallos\ReliableFileWriteStream.cs" />
+    <Compile Include="..\..\..\..\Src\Krustallos\StorageManager.cs">
+      <Link>Krustallos\StorageManager.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Src\Krustallos\ReliableFileWriteStream.cs">
+      <Link>Krustallos\ReliableFileWriteStream.cs</Link>
+    </Compile>
     <Compile Include="ServiceEntities.cs" />
     <Compile Include="IDataAccess.cs" />
     <Compile Include="Program.cs" />

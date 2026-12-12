@@ -9,17 +9,51 @@ namespace Krustallos
     public class Transaction : IDisposable
     {
         private Instance Instance;
+        private readonly IChangeSerializerRegistry Registry;
         private Optional<Version> ReaderVersion;
         private Optional<Version> WriterVersion;
         private Optional<ImmutableSortedDictionary<Version, Unit>> PendingWriterVesions;
         private SortedDictionary<String[], SortedDictionary<int, UpdatePartitionInfo>> UpdateStores;
-        private List<Func<Version, Boolean>> Updates;
+        private Dictionary<IVersionedPartition, Optional<Version>> SnapshotVersions;
+
+        public void BeginTrackSnapshotVersions()
+        {
+            if (SnapshotVersions != null)
+            {
+                throw new InvalidOperationException("SnapshotAlreadyTracked");
+            }
+            if (UpdateStores.Count != 0)
+            {
+                throw new InvalidOperationException("SnapshotMustBeReadOnly");
+            }
+            SnapshotVersions = new Dictionary<IVersionedPartition, Optional<Version>>();
+        }
+
+        public Dictionary<IVersionedPartition, Optional<Version>> EndTrackSnapshotVersions()
+        {
+            if (SnapshotVersions == null)
+            {
+                throw new InvalidOperationException("SnapshotNotTracked");
+            }
+            var Versions = SnapshotVersions;
+            SnapshotVersions = null;
+            return Versions;
+        }
 
         private class UpdatePartitionInfo
         {
-            public IVersionedPartition Partition;
-            public Object CurrentStateFromReaderVersion;
-            public Action<Version> Revert;
+            public String[] Path { get; set; }
+            public int PartitionIndex { get; set; }
+            public int NumPartition { get; set; }
+            public IVersionedPartition Partition { get; set; }
+            public Action<Version> Revert { get; set; }
+            public Func<Version, Byte[]> Update { get; set; }
+        }
+
+        private class UpdatePartitionInfo<TKey, TValue> : UpdatePartitionInfo
+        {
+            public IImmutableSortedDictionary<TKey, TValue> CurrentStateFromReaderVersion { get; set; }
+            public List<Func<IImmutableSortedDictionary<TKey, TValue>, IImmutableSortedDictionary<TKey, TValue>>> Transformers { get; set; }
         }
 
         private class StringArrayComparer : IComparer<String[]>
@@ -41,6 +75,7 @@ namespace Krustallos
         public Transaction(Instance Instance, IsolationLevel IsolationLevel)
         {
             this.Instance = Instance;
+            this.Registry = Instance.Registry;
 
             //支持的级别为Snapshot，需要配合predicative lock按照pessimistic concurrency模型使用，否则不能保证写入时原始数据的版本和读取数据时数据的版本一致
             //如果两个事务读取重叠的数据而做出不重叠的修改，可能导致事务无法看作序列化的(Serializable)，此时可以通过将部分读取数据手动加predicative lock视为写来保持数据的一致性
@@ -57,7 +92,6 @@ namespace Krustallos
             }
 
             UpdateStores = new SortedDictionary<String[], SortedDictionary<int, UpdatePartitionInfo>>(new StringArrayComparer());
-            Updates = new List<Func<Version, Boolean>>();
         }
 
         public void Revert()
@@ -83,7 +117,7 @@ namespace Krustallos
         {
             try
             {
-                if (Updates.Count > 0)
+                if (UpdateStores.Count > 0)
                 {
                     var Success = false;
                     var Locked = new List<Object>();
@@ -103,25 +137,27 @@ namespace Krustallos
                             WriterVersion = Instance.CreateWriterVersion();
                         }
                         var WriterVersionValue = WriterVersion.Value;
-                        foreach (var u in Updates)
+                        var Changes = Instance.IsLoggingEnabled ? new List<ChangeRecord>() : null;
+                        foreach (var p in UpdateStores.SelectMany(p => p.Value.Values))
                         {
-                            u(WriterVersionValue);
+                            var Payload = p.Update(WriterVersionValue);
+                            if (Changes != null)
+                            {
+                                var Change = new ChangeRecord(p.Path, p.PartitionIndex, p.NumPartition, Payload);
+                                Changes.Add(Change);
+                            }
                         }
+                        var SerializedChanges = Changes == null ? null : Changes.ToArray();
+                        var Partitions = new HashSet<IVersionedPartition>(UpdateStores.SelectMany(p => p.Value).Select(p => p.Value.Partition));
+                        Instance.CommitWriterVersion(WriterVersionValue, Partitions, SerializedChanges);
+                        WriterVersion = Optional<Version>.Empty;
                         Success = true;
                     }
                     finally
                     {
-                        if (Success)
+                        try
                         {
-                            if (WriterVersion.OnSome)
-                            {
-                                Instance.CommitWriterVersion(WriterVersion.Value, new HashSet<IVersionedPartition>(UpdateStores.SelectMany(p => p.Value).Select(p => p.Value.Partition)));
-                                WriterVersion = Optional<Version>.Empty;
-                            }
-                        }
-                        else
-                        {
-                            if (WriterVersion.OnSome)
+                            if (!Success && WriterVersion.OnSome)
                             {
                                 var WriterVersionValue = WriterVersion.Value;
                                 foreach (var ps in UpdateStores)
@@ -136,9 +172,12 @@ namespace Krustallos
                                 WriterVersion = Optional<Version>.Empty;
                             }
                         }
-                        foreach (var o in Locked)
+                        finally
                         {
-                            Monitor.Exit(o);
+                            foreach (var o in Locked)
+                            {
+                                Monitor.Exit(o);
+                            }
                         }
                     }
                 }
@@ -180,7 +219,7 @@ namespace Krustallos
             return PendingWriterVesions.Value;
         }
 
-        public TRet CheckReaderVersioned<T, TRet>(VersionedStore<T> Store, int PartitionIndex, Func<T, TRet> Selector)
+        public TRet CheckReaderVersioned<TKey, TValue, TRet>(VersionedStore<IImmutableSortedDictionary<TKey, TValue>> Store, int PartitionIndex, Func<IImmutableSortedDictionary<TKey, TValue>, TRet> Selector)
         {
             var StorePath = Store.Path;
             if (UpdateStores.ContainsKey(StorePath))
@@ -188,64 +227,103 @@ namespace Krustallos
                 var s = UpdateStores[StorePath];
                 if (s.ContainsKey(PartitionIndex))
                 {
-                    var upi = s[PartitionIndex];
-                    return Selector((T)(upi.CurrentStateFromReaderVersion));
+                    var upi = (UpdatePartitionInfo<TKey, TValue>)s[PartitionIndex];
+                    return Selector(upi.CurrentStateFromReaderVersion);
                 }
             }
             var Partition = Store.GetPartition(PartitionIndex);
             var ReaderVersion = GetReaderVersion();
+            if (SnapshotVersions != null)
+            {
+                var Entry = Partition.TryGetVersion(ReaderVersion, GetPendingWriterVersions());
+                SnapshotVersions[Partition] = Entry.OnSome ? Optional<Version>.CreateSome(Entry.Value.Key) : Optional<Version>.Empty;
+                if (Entry.OnSome)
+                {
+                    return Selector(Entry.Value.Value);
+                }
+            }
             var Content = Partition.GetVersionContent(ReaderVersion, GetPendingWriterVersions());
             return Selector(Content);
         }
-        public void UpdateVersioned<T>(VersionedStore<T> Store, int PartitionIndex, Func<T, T> Transformer)
+        public void UpdateVersioned<TKey, TValue>(VersionedStore<IImmutableSortedDictionary<TKey, TValue>> Store, int PartitionIndex, Func<IImmutableSortedDictionary<TKey, TValue>, IImmutableSortedDictionary<TKey, TValue>> Transformer)
         {
+            if (SnapshotVersions != null)
+            {
+                throw new InvalidOperationException("SnapshotMustBeReadOnly");
+            }
             var StorePath = Store.Path;
             var Partition = Store.GetPartition(PartitionIndex);
-            Func<Version, Boolean> Update = WriterVersion =>
+            if (Instance.IsLoggingEnabled && !Registry.Contains(Store))
             {
-                var Content = Partition.GetLastVersionContent();
-                return Partition.TryPutLastVersion(WriterVersion, Transformer(Content));
-            };
-            if (UpdateStores.ContainsKey(StorePath))
+                throw new InvalidOperationException("MissingStoreSerializer: " + String.Join("/", Store.Path));
+            }
+            SortedDictionary<int, UpdatePartitionInfo> StoreUpdates;
+            if (UpdateStores.TryGetValue(StorePath, out StoreUpdates))
             {
-                var s = UpdateStores[StorePath];
-                if (s.ContainsKey(PartitionIndex))
+                UpdatePartitionInfo ExistingUpdate;
+                if (StoreUpdates.TryGetValue(PartitionIndex, out ExistingUpdate))
                 {
-                    var upi = s[PartitionIndex];
-                    var ReaderVersionContent = (T)(upi.CurrentStateFromReaderVersion);
-                    var CurrentStateFromReaderVersion = Transformer(ReaderVersionContent);
-                    upi.CurrentStateFromReaderVersion = CurrentStateFromReaderVersion;
-                    Updates.Add(Update);
+                    var upi = (UpdatePartitionInfo<TKey, TValue>)ExistingUpdate;
+                    upi.CurrentStateFromReaderVersion = Transformer(upi.CurrentStateFromReaderVersion);
+                    upi.Transformers.Add(Transformer);
                     return;
                 }
             }
 
+            var ReaderVersion = GetReaderVersion();
+            var ReaderVersionContent = Partition.GetVersionContent(ReaderVersion);
+            var CurrentState = Transformer(ReaderVersionContent);
+            var Transformers = new List<Func<IImmutableSortedDictionary<TKey, TValue>, IImmutableSortedDictionary<TKey, TValue>>>();
+            Transformers.Add(Transformer);
+            var Update = new UpdatePartitionInfo<TKey, TValue>
             {
-                var ReaderVersion = GetReaderVersion();
-                var ReaderVersionContent = Partition.GetVersionContent(ReaderVersion);
-                var CurrentStateFromReaderVersion = Transformer(ReaderVersionContent);
-                var upi = new UpdatePartitionInfo
+                Path = StorePath,
+                PartitionIndex = PartitionIndex,
+                NumPartition = Store.NumPartition,
+                Partition = Partition,
+                Update = WriterVersion =>
                 {
-                    Partition = Partition,
-                    CurrentStateFromReaderVersion = CurrentStateFromReaderVersion,
-                    Revert = WriterVersion =>
+                    var Content = Partition.GetLastVersionContent();
+                    if (Instance.IsLoggingEnabled)
                     {
-                        Partition.RemoveVersion(WriterVersion);
+                        var Tracking = Content as TrackingImmutableSortedDictionary<TKey, TValue>;
+                        var Values = Tracking == null ? (ImmutableSortedDictionary<TKey, TValue>)Content : Tracking.Values;
+                        Content = new TrackingImmutableSortedDictionary<TKey, TValue>(Values);
                     }
-                };
-                if (UpdateStores.ContainsKey(StorePath))
+                    // Apply the composed transformation iteratively to avoid a recursive delegate chain.
+                    foreach (var Transform in Transformers)
+                    {
+                        Content = Transform(Content);
+                    }
+                    Byte[] Payload = null;
+                    if (Instance.IsLoggingEnabled)
+                    {
+                        Payload = Registry.Serialize(Store, Content);
+                        var Tracking = Content as TrackingImmutableSortedDictionary<TKey, TValue>;
+                        if (Tracking != null)
+                        {
+                            Content = Tracking.Values;
+                        }
+                    }
+                    if (!Partition.TryPutLastVersion(WriterVersion, Content))
+                    {
+                        throw new InvalidOperationException("WriterVersionRejected");
+                    }
+                    return Payload;
+                },
+                Revert = WriterVersion =>
                 {
-                    var s = UpdateStores[StorePath];
-                    s.Add(PartitionIndex, upi);
-                }
-                else
-                {
-                    var s = new SortedDictionary<int, UpdatePartitionInfo>();
-                    s.Add(PartitionIndex, upi);
-                    UpdateStores.Add(StorePath, s);
-                }
-                Updates.Add(Update);
+                    Partition.RemoveVersion(WriterVersion);
+                },
+                CurrentStateFromReaderVersion = CurrentState,
+                Transformers = Transformers
+            };
+            if (StoreUpdates == null)
+            {
+                StoreUpdates = new SortedDictionary<int, UpdatePartitionInfo>();
+                UpdateStores.Add(StorePath, StoreUpdates);
             }
+            StoreUpdates.Add(PartitionIndex, Update);
         }
     }
 }

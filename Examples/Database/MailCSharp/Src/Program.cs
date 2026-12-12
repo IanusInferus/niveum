@@ -3,7 +3,7 @@
 //  File:        Program.cs
 //  Location:    Niveum.Examples <Visual C#>
 //  Description: 邮件管理程序
-//  Version:     2015.08.18.
+//  Version:     2026.12.12.
 //  Author:      F.R.C.
 //  Copyright(C) Public Domain
 //
@@ -15,6 +15,8 @@ using System.Linq;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using Firefly;
 using BaseSystem;
 using Database.Entities;
@@ -67,44 +69,68 @@ namespace Database
 
             var ConnectionString = argv[0];
 
-            using (var cl = new CascadeLock())
-            using (var dam = new DataAccessManager(ConnectionString, cl))
+            using (var Failed = new ManualResetEvent(false))
             {
-                s = new MailService(dam);
-
-                Console.WriteLine("输入help获得命令列表。");
-
-                while (true)
-                {
-                    Console.Write("#");
-                    var Line = Console.ReadLine();
-
-                    if (System.Diagnostics.Debugger.IsAttached)
+                using (var cl = new CascadeLock())
+                using (var dam = new DataAccessManager(ConnectionString, cl,
+                    Error =>
                     {
-                        if (!RunLine(Line))
+                        Console.WriteLine(ExceptionInfo.GetExceptionInfo(Error));
+                        Failed.Set();
+                    },
+                    Message => Console.WriteLine(Message)))
+                {
+                    s = new MailService(dam);
+
+                    Console.WriteLine("输入help获得命令列表。");
+
+                    while (true)
+                    {
+                        if (Failed.WaitOne(0))
+                        {
+                            return -1;
+                        }
+                        Console.Write("#");
+                        var Input = Task.Run(() => Console.ReadLine());
+                        var InputReady = ((IAsyncResult)Input).AsyncWaitHandle;
+                        var Signals = new WaitHandle[] { Failed, InputReady };
+                        if (WaitHandle.WaitAny(Signals) == 0)
+                        {
+                            return -1;
+                        }
+                        var Line = Input.GetAwaiter().GetResult();
+                        InputReady.Dispose();
+                        if (Line == null)
                         {
                             break;
                         }
-                    }
-                    else
-                    {
-                        try
+
+                        if (System.Diagnostics.Debugger.IsAttached)
                         {
                             if (!RunLine(Line))
                             {
                                 break;
                             }
                         }
-                        catch (Exception ex)
+                        else
                         {
-                            Console.WriteLine(ExceptionInfo.GetExceptionInfo(ex));
-                            return -1;
+                            try
+                            {
+                                if (!RunLine(Line))
+                                {
+                                    break;
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                Console.WriteLine(ExceptionInfo.GetExceptionInfo(ex));
+                                return -1;
+                            }
                         }
                     }
                 }
+                return Failed.WaitOne(0) ? -1 : 0;
             }
-
-            return 0;
         }
 
         private static MailService s = null;

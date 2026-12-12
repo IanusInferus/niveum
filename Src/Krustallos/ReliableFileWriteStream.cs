@@ -5,12 +5,13 @@ using System.IO;
 using Firefly;
 using Firefly.Streaming;
 
-namespace Server
+namespace Krustallos
 {
     public class ReliableFileWriteStream : IStream
     {
         private String AbsoluteFilePath;
         private IStream FileStream;
+        private bool Completed;
 
         public ReliableFileWriteStream(String FilePath)
         {
@@ -35,21 +36,37 @@ namespace Server
             {
                 FileStream.Dispose();
                 FileStream = null;
-                if (File.Exists(AbsoluteFilePath))
-                {
-                    if (File.Exists(AbsoluteFilePath + ".old"))
-                    {
-                        throw new InvalidOperationException("FileExists: {0}".Formats(AbsoluteFilePath + ".old"));
-                    }
-                    File.Move(AbsoluteFilePath, AbsoluteFilePath + ".old");
-                    File.Move(AbsoluteFilePath + ".new", AbsoluteFilePath);
-                    File.Delete(AbsoluteFilePath + ".old");
-                }
-                else
-                {
-                    File.Move(AbsoluteFilePath + ".new", AbsoluteFilePath);
-                }
             }
+        }
+
+        // Disposal on failure leaves .new for operator inspection. Installation
+        // is explicit so the caller controls when the replacement is installed.
+        public void Complete(Action<String> PreserveOld = null)
+        {
+            if (Completed)
+            {
+                throw new InvalidOperationException("FileWriteAlreadyCompleted");
+            }
+            Dispose();
+            if (File.Exists(AbsoluteFilePath))
+            {
+                if (File.Exists(AbsoluteFilePath + ".old"))
+                {
+                    throw new InvalidOperationException("FileExists: {0}".Formats(AbsoluteFilePath + ".old"));
+                }
+                File.Move(AbsoluteFilePath, AbsoluteFilePath + ".old");
+                File.Move(AbsoluteFilePath + ".new", AbsoluteFilePath);
+                if (PreserveOld != null)
+                {
+                    PreserveOld(AbsoluteFilePath + ".old");
+                }
+                File.Delete(AbsoluteFilePath + ".old");
+            }
+            else
+            {
+                File.Move(AbsoluteFilePath + ".new", AbsoluteFilePath);
+            }
+            Completed = true;
         }
 
 

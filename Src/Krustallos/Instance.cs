@@ -14,6 +14,35 @@ namespace Krustallos
     /// </summary>
     public class Instance
     {
+        // Enqueue without throwing into the committing transaction. Implementations
+        // report fatal failures from their writer thread so the host can exit.
+        public delegate void AppendLog(Version WriterVersion, ChangeRecord[] Changes, IVersionedPartition[] Partitions);
+
+        private readonly AppendLog LogAppender;
+        public IChangeSerializerRegistry Registry { get; }
+
+        public Transaction CreateTransaction(System.Data.IsolationLevel IsolationLevel)
+        {
+            return new Transaction(this, IsolationLevel);
+        }
+        public bool IsLoggingEnabled
+        {
+            get
+            {
+                return LogAppender != null;
+            }
+        }
+
+        public Instance(AppendLog LogAppender, ChangeSerializerRegistry Registry)
+        {
+            if (LogAppender != null && Registry == null)
+            {
+                throw new ArgumentNullException("Registry");
+            }
+            this.LogAppender = LogAppender;
+            this.Registry = Registry;
+        }
+
         private Object ReaderAllocateLockee = new Object();
         private Version CurrentReaderVersion = new Version(0);
         private Version MinReaderVersion = new Version(0);
@@ -198,7 +227,7 @@ namespace Krustallos
                 }
             }
         }
-        public void CommitWriterVersion(Version CommittingVersion, HashSet<IVersionedPartition> ToBeRemoved)
+        public void CommitWriterVersion(Version CommittingVersion, HashSet<IVersionedPartition> ToBeRemoved, ChangeRecord[] Changes)
         {
             lock (ToBeRemovedLockee)
             {
@@ -208,6 +237,11 @@ namespace Krustallos
             Version CurrentMinWriterVersion;
             lock (WriterAllocateLockee)
             {
+                if (LogAppender != null)
+                {
+                    var Partitions = ToBeRemoved.ToArray();
+                    LogAppender(CommittingVersion, Changes, Partitions);
+                }
                 WriterExists = WriterExists.Remove(CommittingVersion);
                 var Count = WriterReferenceCounts[CommittingVersion];
                 if (Count > 1)
@@ -243,7 +277,10 @@ namespace Krustallos
                 {
                     NewMinReaderVersion = CurrentReaderVersion;
                 }
-                if (NewMinReaderVersion < MinReaderVersion) { throw new InvalidOperationException(); }
+                if (NewMinReaderVersion < MinReaderVersion)
+                {
+                    throw new InvalidOperationException();
+                }
                 MinReaderVersion = NewMinReaderVersion;
                 CurrentMinReaderVersion = MinReaderVersion;
             }

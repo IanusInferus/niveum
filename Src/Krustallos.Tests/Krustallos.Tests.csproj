@@ -1,0 +1,29 @@
+﻿<Project>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+    <BaseIntermediateOutputPath>..\..\Obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <OutputPath>..\..\Bin\</OutputPath>
+  </PropertyGroup>
+
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <ItemGroup>
+    <Compile Include="../Krustallos/*.cs" Exclude="../Krustallos/Common.cs" Link="Krustallos/%(Filename)%(Extension)" />
+    <Compile Include="../../Examples/Database/MailCSharp/Src/DataAccessManager.cs;../../Examples/Database/MailCSharp/Src/TransactionLock.cs;../../Examples/Database/MailCSharp/Src/CascadeLock.cs;../../Examples/Database/MailCSharp/Src/IDataAccess.cs;../../Examples/Database/MailCSharp/Src/Krustallos/Provider.cs;../../Examples/Database/MailCSharp/Src/Krustallos/KrustallosDataAccessManual.cs" Link="Example/%(Filename)%(Extension)" />
+    <Compile Include="$(BaseIntermediateOutputPath)generated/Database.cs;$(BaseIntermediateOutputPath)generated/KrustallosDataAccess.cs" />
+    <ProjectReference Include="../FireflyLite/FireflyLite.csproj" />
+    <ProjectReference Include="../NiveumRelation/NiveumRelation.csproj" />
+    <ProjectReference Include="../RelationSchemaManipulator/RelationSchemaManipulator.csproj" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=net8.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Fixtures/*.kd" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="GenerateMailExample" BeforeTargets="BeforeCompile" DependsOnTargets="ResolveProjectReferences">
+    <MakeDir Directories="$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)generated" />
+    <Exec WorkingDirectory="../../Examples/Database" Command="dotnet &quot;$(MSBuildProjectDirectory)/../../Bin/net8.0/RelationSchemaManipulator.dll&quot; /loadtyperef:CommonSchema /loadtype:MailSchema /t2csdp:&quot;$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)generated/Database.cs&quot;,Database.Database /t2cskrs:&quot;$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)generated/KrustallosDataAccess.cs&quot;,Database.Database,Database.Krustallos" />
+  </Target>
+</Project>

@@ -1,4 +1,8 @@
-﻿2026.07.28
+﻿2026.12.12
+Niveum.Relation, Krustallos, Examples:
+增加Krustallos数据库BinaryLog，用于记录数据库尚未导出到镜像的数据。
+
+2026.07.28
 Examples:
 修正C#/C++通讯示例Rc4PacketClientTransformer和Rc4PacketServerTransformer的多线程数据访问问题。
 

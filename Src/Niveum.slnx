@@ -2,6 +2,7 @@
   <Project Path="DatabaseRegenerator/DatabaseRegenerator.csproj" />
   <Project Path="ExpressionManipulator/ExpressionManipulator.csproj" />
   <Project Path="FireflyLite/FireflyLite.csproj" />
+  <Project Path="Krustallos.Tests/Krustallos.Tests.csproj" />
   <Project Path="Nivea/Nivea.csproj" />
   <Project Path="NiveumExpression/NiveumExpression.csproj" />
   <Project Path="NiveumJson/NiveumJson.csproj" />

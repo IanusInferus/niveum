@@ -4,7 +4,7 @@
       File:        CSharpKrustallos.tree
       Location:    Niveum.Relation <Tree>
       Description: 关系类型结构C# Krustallos代码模板
-      Version:     2026.06.08.
+      Version:     2026.12.12.
       Copyright(C) F.R.C.
 
     ==========================================================================
@@ -37,11 +37,66 @@
 #Template Data_SequenceDefinition SequenceName:String SequenceType:String
     public [[${SequenceType}]] [[${SequenceName}]];
 
-#Template Data_IndexInitialization Index:String IndexName:String IndexType:String KeyComparer:String NumPartition:String
-    this.[[${IndexName}]] = new VersionedStore<[[${IndexType}]]>(new String[] { ${Index} }, () => new [[${IndexType}]](${KeyComparer}), ${NumPartition});
+#Template Data_IndexInitialization Index:String IndexName:String IndexType:String ConcreteIndexType:String KeyComparer:String NumPartition:String
+    this.[[${IndexName}]] = new VersionedStore<[[${IndexType}]]>(new String[] { ${Index} }, () => new [[${ConcreteIndexType}]](${KeyComparer}), ${NumPartition});
 
 #Template Data_SequenceInitialization SequenceName:String SequenceType:String
     this.[[${SequenceName}]] = new [[${SequenceType}]]();
+
+#Template DataSerializerRegister Registrations:IEnumerable<String>
+    public static class KrustallosDataSerializerRegister
+    {
+        private static Byte[] SerializeLogBytes(Action<Binary.IWritableStream> Write)
+        {
+            using (var s = new Binary.ByteArrayStream())
+            {
+                Write(s);
+                s.Position = 0;
+                return s.ReadBytes(s.Length);
+            }
+        }
+
+        private static T DeserializeLogBytes<T>(Byte[] Bytes, Func<Binary.IReadableStream, T> Read)
+        {
+            using (var s = new Binary.ByteArrayStream())
+            {
+                s.WriteBytes(Bytes);
+                s.Position = 0;
+                var Value = Read(s);
+                if (s.Position != s.Length)
+                {
+                    throw new System.IO.InvalidDataException("TrailingLogRecordBytes");
+                }
+                return Value;
+            }
+        }
+
+        public static void RegisterSerializers(ChangeSerializerRegistry Registry, KrustallosData Data)
+        {
+            ${Registrations}
+        }
+    }
+
+#Template DataSerializerRegister_Register IndexName:String RecordName:String Key:String KeyWrites:IEnumerable<String> KeyReads:String Observe:IEnumerable<String>
+    Registry.Register(Data.[[${IndexName}]], Value => ChangeSerializer.Serialize(Value, v => SerializeLogBytes(s => Binary.BinaryTranslator.[[${RecordName}ToBinary]](s, v)), k => SerializeLogBytes(s =>
+    {
+        ${KeyWrites}
+    })), (Current, Payload) => ChangeSerializer.Deserialize(Current, Payload, Bytes => DeserializeLogBytes(Bytes, Binary.BinaryTranslator.[[${RecordName}FromBinary]]), Bytes => DeserializeLogBytes(Bytes, s => new Key(${KeyReads})), v => new Key(${Key}), v =>
+    {
+        ${Observe}
+    }));
+
+#Template DataSerializerRegister_WriteKeyColumn ColumnType:String ColumnName:String ColumnIndex:String
+    Binary.BinaryTranslator.[[${ColumnName}ToBinary]](s, ([[${ColumnType}]])k.Columns[${ColumnIndex}]);
+
+#Template DataSerializerRegister_Observe SequenceName:String FieldName:String
+    Data.[[${SequenceName}]].SkipPass(v.[[${FieldName}]]);
+
+#Template SnapshotCapture IndexName:String
+    for (var p = 0; p < Data.[[${IndexName}]].NumPartition; p += 1)
+    {
+        Transaction.CheckReaderVersioned(Data.[[${IndexName}]], p, Content => 0);
+    }
 
 #Template DataAccessBase
     public partial class KrustallosDataAccess : IDataAccess
@@ -54,14 +109,14 @@
         {
             this.Instance = Instance;
             this.Data = Data;
-            this.Transaction = new Transaction(this.Instance, IsolationLevel);
+            this.Transaction = Instance.CreateTransaction(IsolationLevel);
             this.TransactionLock = TransactionLock;
         }
         public KrustallosDataAccess(Instance Instance, KrustallosData Data, IsolationLevel IsolationLevel, Func<Transaction, ITransactionLock> TransactionLockFactory)
         {
             this.Instance = Instance;
             this.Data = Data;
-            this.Transaction = new Transaction(this.Instance, IsolationLevel);
+            this.Transaction = Instance.CreateTransaction(IsolationLevel);
             this.TransactionLock = TransactionLockFactory(Transaction);
         }
 
@@ -335,71 +390,171 @@
         Transaction.UpdateVersioned(this.Data.[[${IndexName}]], _i_, _d_ => _d_.[[${Function}]]());
     }
 
-#Template LoadSave Hash:String Loads:IEnumerable<String> Saves:IEnumerable<String>
+#Template LoadSave Hash:String Loads:IEnumerable<String> Saves:IEnumerable<String> Captures:IEnumerable<String>
     public partial class KrustallosDataAccess
     {
-        private const UInt64 Hash = 0x${Hash};
+        public const UInt64 Hash = 0x${Hash};
         public Version GetReaderVersion()
         {
             return Transaction.GetReaderVersion();
         }
-        public Niveum.RelationSchema.Schema Load(IBinaryReader<IReadableStream> sbr, IBinaryReader<IReadableStream> br, String Path)
+        public Dictionary<IVersionedPartition, Optional<Version>> CaptureSnapshotVersions()
+        {
+            Transaction.BeginTrackSnapshotVersions();
+            ${Captures}
+            return Transaction.EndTrackSnapshotVersions();
+        }
+        public Byte[] Load(String Path)
         {
             using (var s = Streams.OpenReadable(Path))
             {
-                return Load(sbr, br, s);
+                return Load(s);
             }
         }
-        public void Save(IBinaryWriter<IWritableStream> sbw, IBinaryWriter<IWritableStream> bw, String Path, Niveum.RelationSchema.Schema Schema)
+        public Tuple<UInt64, UInt64> Save(String Path, Byte[] Schema)
         {
+            if (Schema == null || Schema.Length == 0)
+            {
+                throw new ArgumentException("EmptySnapshotSchema", "Schema");
+            }
             using (var s = Streams.CreateResizable(Path))
             {
-                Save(sbw, bw, s, Schema);
+                return Save(s, Schema);
             }
         }
-        public Niveum.RelationSchema.Schema Load(IBinaryReader<IReadableStream> sbr, IBinaryReader<IReadableStream> br, IReadableSeekableStream s)
+        public Byte[] Load(IReadableSeekableStream s)
         {
             if (s.ReadSimpleString(8) != "KRUSDATA") { throw new InvalidOperationException(); }
             var Hash = s.ReadUInt64();
             if (Hash != KrustallosDataAccess.Hash) { throw new InvalidOperationException(); }
             var SchemaLength = s.ReadInt64();
-            if (SchemaLength == 0) { throw new InvalidOperationException(); }
-            var SchemaPosition = s.Position;
-            var Schema = sbr.Read<Niveum.RelationSchema.Schema>(s);
-            if (s.Position != SchemaPosition + SchemaLength) { throw new InvalidOperationException(); }
+            if (SchemaLength <= 0 || SchemaLength > Int32.MaxValue || SchemaLength > s.Length - s.Position - 8)
+            {
+                throw new System.IO.InvalidDataException("InvalidSnapshotSchemaLength");
+            }
+            var Schema = s.Read((int)SchemaLength);
             var DataLength = s.ReadInt64();
-            var DataPosition = s.Position;
+            if (DataLength < 0 || DataLength > s.Length - s.Position)
+            {
+                throw new System.IO.InvalidDataException("InvalidSnapshotDataLength");
+            }
+            var Reader = new SnapshotReader(s, DataLength);
             ${Loads}
-            if (s.Position != DataPosition + DataLength) { throw new InvalidOperationException(); }
+            if (Reader.Remaining != 0)
+            {
+                throw new System.IO.InvalidDataException("SnapshotDataLengthMismatch");
+            }
             return Schema;
         }
-        public void Save(IBinaryWriter<IWritableStream> sbw, IBinaryWriter<IWritableStream> bw, IWritableSeekableStream s, Niveum.RelationSchema.Schema Schema)
+        public Tuple<UInt64, UInt64> Save(IWritableSeekableStream s, Byte[] Schema)
         {
+            if (Schema == null || Schema.Length == 0)
+            {
+                throw new ArgumentException("EmptySnapshotSchema", "Schema");
+            }
             s.WriteSimpleString("KRUSDATA", 8);
             s.WriteUInt64(KrustallosDataAccess.Hash);
-            var SchemaLengthPosition = s.Position;
-            s.WriteInt64(0);
-            var SchemaPosition = s.Position;
-            sbw.Write(Schema, s);
-            var SchemaLength = s.Position - SchemaPosition;
+            s.WriteInt64(Schema.LongLength);
+            s.Write(Schema);
             var DataLengthPosition = s.Position;
             s.WriteInt64(0);
             var DataPosition = s.Position;
+            var Writer = new SnapshotWriter(s);
             ${Saves}
             var DataLength = s.Position - DataPosition;
-            s.Position = SchemaLengthPosition;
-            s.WriteInt64(SchemaLength);
             s.Position = DataLengthPosition;
             s.WriteInt64(DataLength);
+            return Tuple.Create(KrustallosDataAccess.Hash, Writer.Hash);
+        }
+
+        // Adapt the existing snapshot streams without taking their ownership.
+        private sealed class SnapshotReader : Binary.IReadableStream
+        {
+            private readonly IReadableStream Stream;
+            public Int64 Remaining { get; private set; }
+
+            public SnapshotReader(IReadableStream Stream, Int64 Length)
+            {
+                this.Stream = Stream;
+                Remaining = Length;
+            }
+
+            public Byte ReadByte()
+            {
+                if (Remaining == 0)
+                {
+                    throw new System.IO.EndOfStreamException();
+                }
+                var Value = Stream.ReadByte();
+                Remaining -= 1;
+                return Value;
+            }
+
+            public Byte[] ReadBytes(int Size)
+            {
+                if (Size < 0 || Size > Remaining)
+                {
+                    throw new System.IO.InvalidDataException("InvalidSnapshotReadLength");
+                }
+                var Bytes = Stream.Read(Size);
+                Remaining -= Size;
+                return Bytes;
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+
+        private sealed class SnapshotWriter : Binary.IWritableStream
+        {
+            private readonly IWritableStream Stream;
+
+            // FNV-1a 64-bit hash
+            public UInt64 Hash { get; private set; } = 14695981039346656037UL;
+
+            public SnapshotWriter(IWritableStream Stream)
+            {
+                this.Stream = Stream;
+            }
+
+            public void WriteByte(Byte Value)
+            {
+                Stream.WriteByte(Value);
+                unchecked
+                {
+                    Hash = (Hash ^ Value) * 1099511628211UL;
+                }
+            }
+
+            public void WriteBytes(Byte[] Bytes)
+            {
+                Stream.Write(Bytes);
+                unchecked
+                {
+                    foreach (var Value in Bytes)
+                    {
+                        Hash = (Hash ^ Value) * 1099511628211UL;
+                    }
+                }
+            }
+
+            public void Dispose()
+            {
+            }
         }
     }
 
-#Template LoadSave_Load IndexNames:IEnumerable<String> Partitions:IEnumerable<String> Updates:IEnumerable<String> EntityName:String
+#Template LoadSave_Load IndexNames:IEnumerable<String> Partitions:IEnumerable<String> Updates:IEnumerable<String> RecordName:String
     {
-        var Count = s.ReadInt32();
+        var Count = Binary.ReadStream.ReadInt32(Reader);
+        if (Count < 0)
+        {
+            throw new System.IO.InvalidDataException("InvalidSnapshotRecordCount");
+        }
         for (int _k_ = 0; _k_ < Count; _k_ += 1)
         {
-            var v = br.Read<[[${EntityName}]]>(s);
+            var v = Binary.BinaryTranslator.[[${RecordName}FromBinary]](Reader);
             ${Partitions}
             $$
                 foreach (var IndexName in IndexNames)
@@ -426,98 +581,14 @@
 #Template LoadSave_UpdateSequence SequenceName:String FieldName:String
     this.Data.[[${SequenceName}]].SkipPass(v.[[${FieldName}]]);
 
-#Template LoadSave_Save IndexName:String
+#Template LoadSave_Save IndexName:String RecordName:String
     {
         var Partitions = Enumerable.Range(0, this.Data.[[${IndexName}]].NumPartition).Select(_i_ => Transaction.CheckReaderVersioned(this.Data.[[${IndexName}]], _i_, _d_ => _d_)).ToList();
         var Count = Partitions.Select(_p_ => _p_.Count).Sum();
-        s.WriteInt32(Count);
+        Binary.WriteStream.WriteInt32(Writer, Count);
         foreach (var v in Partitions.SelectMany(_d_ => _d_).Select(_v_ => _v_.Value))
         {
-            bw.Write(v, s);
-        }
-    }
-
-#Template Serializer
-    public class KrustallosSerializer
-    {
-        public static BinarySerializer Create()
-        {
-            var bs = new BinarySerializer();
-            var st = new StringTranslator();
-            bs.PutReaderTranslator(st);
-            bs.PutWriterTranslator(st);
-            bs.PutCounterTranslator(st);
-            return bs;
-        }
-
-        private class StringTranslator : IProjectorToProjectorDomainTranslator<String, Byte[]>, IProjectorToProjectorRangeTranslator<String, Byte[]>
-        {
-            public Func<String, R> TranslateProjectorToProjectorDomain<R>(Func<Byte[], R> Projector)
-            {
-                return s => Projector(TextEncoding.UTF16.GetBytes(s));
-            }
-
-            public Func<D, String> TranslateProjectorToProjectorRange<D>(Func<D, Byte[]> Projector)
-            {
-                return k => TextEncoding.UTF16.GetString(Projector(k));
-            }
-        }
-    }
-
-#Template DataAccessPool Hash:String
-    public class KrustallosDataAccessPool
-    {
-        public UInt64 Hash
-        {
-            get
-            {
-                return 0x${Hash};
-            }
-        }
-
-        private Dictionary<String, Lazy<KeyValuePair<Instance, KrustallosData>>> Instances = new Dictionary<String, Lazy<KeyValuePair<Instance, KrustallosData>>>();
-
-        public IDataAccess Create(String ConnectionString)
-        {
-            return Create(ConnectionString, IsolationLevel.Snapshot, (ITransactionLock)(null));
-        }
-        public IDataAccess Create(String ConnectionString, ITransactionLock TransactionLock)
-        {
-            return Create(ConnectionString, IsolationLevel.Snapshot, TransactionLock);
-        }
-        public IDataAccess Create(String ConnectionString, IsolationLevel IsolationLevel)
-        {
-            return Create(ConnectionString, IsolationLevel, (ITransactionLock)(null));
-        }
-        public IDataAccess Create(String ConnectionString, IsolationLevel IsolationLevel, ITransactionLock TransactionLock)
-        {
-            return Create(ConnectionString, IsolationLevel, t => TransactionLock);
-        }
-        public IDataAccess Create(String ConnectionString, IsolationLevel IsolationLevel, Func<Transaction, ITransactionLock> TransactionLockFactory)
-        {
-            return Create(ConnectionString, IsolationLevel, TransactionLockFactory, 16);
-        }
-        public IDataAccess Create(String ConnectionString, IsolationLevel IsolationLevel, ITransactionLock TransactionLock, int NumPartition)
-        {
-            return Create(ConnectionString, IsolationLevel, t => TransactionLock, NumPartition);
-        }
-        public IDataAccess Create(String ConnectionString, IsolationLevel IsolationLevel, Func<Transaction, ITransactionLock> TransactionLockFactory, int NumPartition)
-        {
-            Lazy<KeyValuePair<Instance, KrustallosData>> LazyPair;
-            lock (Instances)
-            {
-                if (Instances.ContainsKey(ConnectionString))
-                {
-                    LazyPair = Instances[ConnectionString];
-                }
-                else
-                {
-                    LazyPair = new Lazy<KeyValuePair<Instance, KrustallosData>>(() => new KeyValuePair<Instance, KrustallosData>(new Instance(), new KrustallosData(NumPartition)));
-                    Instances.Add(ConnectionString, LazyPair);
-                }
-            }
-            var Pair = LazyPair.Value;
-            return new KrustallosDataAccess(Pair.Key, Pair.Value, IsolationLevel, TransactionLockFactory);
+            Binary.BinaryTranslator.[[${RecordName}ToBinary]](Writer, v);
         }
     }
 
@@ -543,11 +614,7 @@
     using System.Collections.Generic;
     using System.Linq;
     using System.Data;
-    using Firefly;
-    using Firefly.Mapping;
-    using Firefly.Mapping.Binary;
     using Firefly.Streaming;
-    using Firefly.TextEncoding;
     using Krustallos;
     $$
         if (EntityNamespaceName != NamespaceName && EntityNamespaceName != "")
@@ -558,6 +625,7 @@
     using ${Imports};
     ${Primitives}
     using Version = Krustallos.Version;
+    using Binary = global::[[${BinaryNamespaceName}]];
 
     $$
         if (NamespaceName == "")

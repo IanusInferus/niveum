@@ -3,7 +3,7 @@
 //  File:        Program.cs
 //  Location:    Niveum.Examples <Visual C#>
 //  Description: 数据库示例程序
-//  Version:     2015.08.17.
+//  Version:     2026.12.12.
 //  Author:      F.R.C.
 //  Copyright(C) Public Domain
 //

@@ -5,6 +5,10 @@ namespace Database.SqlServer
 {
     public class Provider : IDataAccessProvider
     {
+        // This provider has no background notifications; errors propagate to callers.
+        public event Action<Exception> FatalError { add { } remove { } }
+        public event Action<String> Warning { add { } remove { } }
+
         private SqlServerDataAccessPool Inner = new SqlServerDataAccessPool();
 
         public Func<String, ITransactionLock, IDataAccess> GetConnectionFactory()

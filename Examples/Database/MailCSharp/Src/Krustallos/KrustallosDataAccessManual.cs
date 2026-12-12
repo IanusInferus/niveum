@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Data;
 using Firefly;
-using Firefly.Mapping;
-using Firefly.Mapping.Binary;
 using Firefly.Streaming;
 using Firefly.TextEncoding;
 using Krustallos;

@@ -18,6 +18,10 @@ namespace Database
 
     public interface IDataAccessProvider : IDisposable
     {
+        /// <summary>调用应线程安全，且无抛异常。</summary>
+        event Action<Exception> FatalError;
+        /// <summary>调用应线程安全，且无抛异常。</summary>
+        event Action<String> Warning;
         /// <summary>返回值应线程安全。</summary>
         Func<String, ITransactionLock, IDataAccess> GetConnectionFactory();
         /// <summary>返回值应线程安全。</summary>
@@ -171,7 +175,7 @@ namespace Database
             }
         }
 
-        public DataAccessManager(String ConnectionString, ICascadeLock CascadeLock)
+        public DataAccessManager(String ConnectionString, ICascadeLock CascadeLock, Action<Exception> FatalError, Action<String> Warning)
         {
             Type t = null;
             if (t == null)
@@ -202,6 +206,8 @@ namespace Database
             {
                 var o = Activator.CreateInstance(t);
                 var p = (IDataAccessProvider)(o);
+                p.FatalError += FatalError;
+                p.Warning += Warning;
                 var c = p.GetConnectionFactory();
                 ConnectionFactory = () => c(ConnectionString, CascadeLock != null ? new TransactionLock(new BaseSystem.TransactionLock(CascadeLock)) : null);
                 IsRetryable = p.GetIsRetryable();
@@ -210,7 +216,7 @@ namespace Database
             }
             throw new InvalidOperationException();
         }
-        public DataAccessManager(DatabaseType Type, String ConnectionString, ICascadeLock CascadeLock)
+        public DataAccessManager(DatabaseType Type, String ConnectionString, ICascadeLock CascadeLock, Action<Exception> FatalError, Action<String> Warning)
         {
             Type t = null;
             if (Type == DatabaseType.Memory)
@@ -243,6 +249,8 @@ namespace Database
             }
             var o = Activator.CreateInstance(t);
             var p = (IDataAccessProvider)(o);
+            p.FatalError += FatalError;
+            p.Warning += Warning;
             var c = p.GetConnectionFactory();
             ConnectionFactory = () => c(ConnectionString, CascadeLock != null ? new TransactionLock(new BaseSystem.TransactionLock(CascadeLock)) : null);
             IsRetryable = p.GetIsRetryable();
